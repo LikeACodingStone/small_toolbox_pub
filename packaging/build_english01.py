@@ -1,4 +1,5 @@
-# English01 application compiler, maintained on main. Inputs: source, output, environment.
+# Podcast application compiler (English01, Japanese01), maintained on main.
+# Inputs: source, output, environment, branch.
 import ast
 import configparser
 import json
@@ -13,11 +14,31 @@ import tempfile
 from datetime import datetime
 
 PROJECT = Path(sys.argv[1]).resolve()
-FEATURES = {
+ALL_FEATURES = {
     "InsertSpeech": ("insert-speech", "main_batch"),
     "SubtitleOnly": ("subtitle-only", "subtitle_improve"),
     "TranslateAudio": ("translate-audio", "translate_audio"),
 }
+# Per branch: shipped features, language analysis imports and an extra self-check.
+VARIANTS = {
+    "English01_AudioInsertChTTS": {
+        "features": ("InsertSpeech", "SubtitleOnly", "TranslateAudio"),
+        "analysis": ["cefrpy", "wordfreq"],
+        "smoke": "pass",
+    },
+    "Japanese01_AudioInsertChTTS": {
+        "features": ("InsertSpeech",),
+        "analysis": ["sudachipy", "wordfreq", "jp_difficulty"],
+        # Imports alone do not prove that the dictionaries and JLPT lists are usable.
+        "smoke": "import jp_difficulty, wordfreq\n"
+                 "assert jp_difficulty.load_jlpt_words(jp_difficulty.DATA_DIR_DEFAULT), 'JLPT lists are missing'\n"
+                 "assert jp_difficulty.tokenize('日本語を勉強する'), 'Sudachi dictionary is unusable'\n"
+                 "assert wordfreq.word_frequency('日本', 'ja') > 0, 'Japanese word frequencies are unusable'",
+    },
+}
+VARIANT = VARIANTS[sys.argv[4]]
+FEATURES = {name: ALL_FEATURES[name] for name in VARIANT["features"]}
+COMMANDS = [command for command, _ in FEATURES.values()]
 JOBS = min(4, os.cpu_count() or 1)
 OUTPUT = Path(sys.argv[2]).resolve()
 EXTERNAL_ENV = Path(sys.argv[3]).resolve()
@@ -178,6 +199,7 @@ def main():
         import importlib
         for module in (__CHECK_MODULES__):
             importlib.import_module(module)
+        __SMOKE__
         for tool in ("ffmpeg", "ffprobe"):
             subprocess.run([str(dependency / "components/ffmpeg/bin" / tool), "-version"], check=True, stdout=subprocess.DEVNULL)
         if FEATURE != "TranslateAudio" and not (dependency / "components/ollama/bin/ollama").is_file():
@@ -244,9 +266,10 @@ for index, (folder, features) in enumerate(environments.items(), 1):
             (source_dir / source_path.name).write_text(source)
         checks = ["edge_tts", "pydub", module]
         if feature != "TranslateAudio":
-            checks += ["faster_whisper", "ctranslate2", "cefrpy", "wordfreq", "requests", "transcribe_module"]
+            checks += ["faster_whisper", "ctranslate2", *VARIANT["analysis"], "requests", "transcribe_module"]
         wrapper = RUNTIME.replace("__FEATURE__", repr(feature)).replace("__COMMAND__", repr(command))
         wrapper = wrapper.replace("    __OLLAMA_BODY__", "\n".join("    " + line for line in ollama.splitlines()))
+        wrapper = wrapper.replace("        __SMOKE__", "\n".join("        " + line for line in VARIANT["smoke"].splitlines()))
         wrapper = wrapper.replace("__CHECK_MODULES__", repr(tuple(checks))).replace("__APP_IMPORT__", f"import {module} as app")
         ast.parse(wrapper)
         entry = source_dir / "podcast_entry.py"
@@ -287,16 +310,17 @@ setup(name="podcast-application", ext_modules=cythonize(
             config.write(handle)
         if (PROJECT / feature / "filter.txt").is_file():
             shutil.copy2(PROJECT / feature / "filter.txt", config_dir / "filter.txt")
+        # Vocabulary lists (Japanese01) stay editable beside config.ini, where JlptDataDir resolves.
+        if (PROJECT / feature / "data").is_dir():
+            shutil.copytree(PROJECT / feature / "data", config_dir / "data")
         manifest["features"][feature] = {"command": command, "environment": env_key}
 
 launcher = r'''#!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 case "${1:---help}" in
-    insert-speech) feature=InsertSpeech ;;
-    subtitle-only) feature=SubtitleOnly ;;
-    translate-audio) feature=TranslateAudio ;;
-    --help|-h) printf 'Usage: podcast {insert-speech|subtitle-only|translate-audio} [options]\\n'; exit 0 ;;
+__CASES__
+    --help|-h) printf 'Usage: podcast {__USAGE__} [options]\\n'; exit 0 ;;
     *) printf 'Unknown command: %s\\n' "$1" >&2; exit 2 ;;
 esac
 shift
@@ -331,14 +355,18 @@ code = "import os,sys; from pathlib import Path; sys.path.insert(0,str(Path(os.e
 os.execve(str(python), [str(python), "-c", code, *sys.argv[3:]], env)
 BOOTSTRAP
 '''
+launcher = launcher.replace("__CASES__", "\n".join(f"    {command}) feature={feature} ;;" for feature, (command, _) in FEATURES.items()))
+launcher = launcher.replace("__USAGE__", "|".join(COMMANDS))
 (stage_release / "podcast").write_text(launcher)
 (stage_release / "podcast").chmod(0o755)
 for name in ("input/audio", "input/subtitles", "output"):
     (stage_release / name).mkdir(parents=True, exist_ok=True)
 (stage_release / "build-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+run_commands = [f"./podcast {command}" for command in COMMANDS]
+listed = run_commands[0] if len(run_commands) == 1 else ", ".join(run_commands[:-1]) + ", or " + run_commands[-1]
 (stage_release / "README.md").write_text("""# Podcast Tool
 
-Run ./podcast insert-speech, ./podcast subtitle-only, or ./podcast translate-audio.
+Run __RUN_COMMANDS__.
 This package contains compiled application modules only. No Python runtime,
 third-party libraries, tools, or models are bundled.
 
@@ -354,7 +382,7 @@ Append --self-check to verify runtime imports and tools without processing audio
 Moving the application is supported; update env_folder if its relative location
 changes. Original application source is not shipped. Compilation does not prevent
 reverse engineering. Manage dependencies independently with migration.
-""")
+""".replace("__RUN_COMMANDS__", listed))
 
 # A relocated smoke test catches accidental build-directory and source-file dependencies.
 OUTPUT.parent.mkdir(parents=True, exist_ok=True)

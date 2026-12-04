@@ -30,7 +30,10 @@ TOOLS = {
     'Audio03_ClassifyMusic': ('Audio03_ClassifyMusic', ('music_file_list_gui', 'recurse_musicfiles', 'extract_musicfiles'),
              'music_file_list_gui'),
     'Video01_3DVideoManager': ('Video01_3DVideoManager', ('av1_3d_video_tool',), 'av1_3d_video_tool'),
+    'Japanese01_AudioInsertChTTS': ('Japanese01_AudioInsertChTTS', (), ''),
 }
+# Multi-feature shell projects, compiled by build_english01.py into a ./podcast release.
+PODCAST = ('English01_AudioInsertChTTS', 'Japanese01_AudioInsertChTTS')
 # Generic PyQt applications: rewrite __file__-relative paths to the release root.
 GENERIC = ('Audio01_AudioFilterTools', 'Audio02_Mp3ToOpusFiles', 'Audio03_ClassifyMusic', 'Video01_3DVideoManager')
 SELF_CHECK = {'English02_SubtitlesToMobi': 'module.build_ui()', 'English03_BookEngInsertCh': 'module.load_config()',
@@ -48,6 +51,7 @@ BRANCHES = {
     'Audio02_Mp3ToOpusFiles': 'Audio02_Mp3ToOpusFiles',
     'Audio03_ClassifyMusic': 'Audio03_ClassifyMusic',
     'Video01_3DVideoManager': 'Video01_3DVideoManager',
+    'Japanese01_AudioInsertChTTS': 'Japanese01_AudioInsertChTTS',
 }
 # Folder names inside recovered sources, from before tools were named after their branches.
 LEGACY_FOLDERS = {'English01_AudioInsertChTTS': 'A001_EngAudioInsertChNTTS'}
@@ -69,7 +73,7 @@ def run(args, **kwargs):
 
 
 MARKERS = {'English01_AudioInsertChTTS': 'InsertSpeech/main_batch.py', 'Audio01_AudioFilterTools': 'audio_filter_tools/__init__.py',
-           'Audio02_Mp3ToOpusFiles': 'app/__init__.py'}
+           'Audio02_Mp3ToOpusFiles': 'app/__init__.py', 'Japanese01_AudioInsertChTTS': 'InsertSpeech/main_batch.py'}
 
 
 def source_marker(code):
@@ -248,9 +252,9 @@ def package(code, args):
     build.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='build-', dir=build))
     candidate = work / 'release'
-    if code == 'English01_AudioInsertChTTS':
-        run([sys.executable, ROOT / 'packaging/build_english01.py', source, candidate, env])
-        # English01 compiler writes paths relative to its output; adjust at publication.
+    if code in PODCAST:
+        run([sys.executable, ROOT / 'packaging/build_english01.py', source, candidate, env, code])
+        # The podcast compiler writes paths relative to its output; adjust at publication.
         for path in (candidate / 'config').glob('*/config.ini'):
             cfg = configparser.ConfigParser(interpolation=None)
             cfg.read(path)
@@ -273,7 +277,7 @@ def package(code, args):
     for binary in candidate.rglob('*.so'):
         if binary.stat().st_size == 0:
             raise RuntimeError(f'Empty compiled module: {binary}')
-    executable = candidate / ('podcast' if code == 'English01_AudioInsertChTTS' else 'run')
+    executable = candidate / ('podcast' if code in PODCAST else 'run')
     if not executable.read_bytes().startswith(b'#!/usr/bin/env bash\n'):
         raise RuntimeError(f'Invalid executable launcher: {executable}')
     forbidden = [p for p in candidate.rglob('*') if p.suffix in ('.py', '.pyc', '.pyx', '.c')]
@@ -282,7 +286,7 @@ def package(code, args):
     manifest = {
         'tool': code, 'branch': subprocess.check_output(
             ['git', '-C', str(source), 'branch', '--show-current'], text=True).strip(),
-        'launch_mode': 'terminal' if code in ('English01_AudioInsertChTTS', 'English03_BookEngInsertCh') else 'ui',
+        'launch_mode': 'terminal' if code in PODCAST + ('English03_BookEngInsertCh',) else 'ui',
         'source_commit': subprocess.check_output(['git', '-C', str(source), 'rev-parse', 'HEAD'], text=True).strip(),
         'source_dirty': bool(subprocess.check_output(['git', '-C', str(source), 'status', '--porcelain'], text=True).strip()),
         'built_at': datetime.now(timezone.utc).isoformat(),
@@ -311,7 +315,7 @@ def package(code, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('tools', nargs='+', type=tool_id, metavar='TOOL',
-                        help='English01, English02, English03, Audio04 or all (full branch names also accepted)')
+                        help=', '.join(b.split('_', 1)[0] for b in BRANCHES.values()) + ' or all (full branch names also accepted)')
     parser.add_argument('--worktrees', type=Path, default=ROOT / '.worktrees')
     parser.add_argument('--output', type=Path, default=ROOT / 'tools')
     parser.add_argument('--setup', action='store_true', help='Install isolated build/runtime dependencies first')

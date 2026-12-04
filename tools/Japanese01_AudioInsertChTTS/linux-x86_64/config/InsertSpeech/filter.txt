@@ -1,0 +1,1 @@
+# Japanese words (dictionary form) that should never be inserted as vocabulary. One per line.

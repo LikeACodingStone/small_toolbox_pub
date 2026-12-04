@@ -35,13 +35,14 @@ def main():
             release = manifest.parent
             releases[code] = release
             assert not any(p.suffix in {'.py', '.pyc', '.pyx', '.c'} for p in release.rglob('*'))
-            commands = [[release / 'run', '--self-check']] if code != 'English01_AudioInsertChTTS' else [
-                [release / 'podcast', feature, '--self-check']
-                for feature in ('insert-speech', 'subtitle-only', 'translate-audio')]
+            features = {'English01_AudioInsertChTTS': ('insert-speech', 'subtitle-only', 'translate-audio'),
+                        'Japanese01_AudioInsertChTTS': ('insert-speech',)}.get(code)
+            commands = ([[release / 'podcast', feature, '--self-check'] for feature in features]
+                        if features else [[release / 'run', '--self-check']])
             for command in commands:
                 run(command, cwd=relocated, env=env)
             print(f'PASS {code}: relocated release self-check', flush=True)
-        assert set(releases) == {'English01_AudioInsertChTTS', 'English02_SubtitlesToMobi', 'English03_BookEngInsertCh', 'Audio04_QMeiaPlayer'}
+        assert set(releases) == {'English01_AudioInsertChTTS', 'English02_SubtitlesToMobi', 'English03_BookEngInsertCh', 'Audio04_QMeiaPlayer', 'Japanese01_AudioInsertChTTS'}
 
         # Exercise the compiled subtitle converter, including its dataclass options.
         source = relocated / 'subtitle input'

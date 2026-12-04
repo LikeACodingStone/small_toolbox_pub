@@ -20,11 +20,11 @@ under `environments/<ID>/.venv`; compiler staging is under `build/<ID>`. These l
 and machine-specific directories are ignored by Git. Build manifests record the
 exact installed package versions and Python version used for each release.
 
-English01 uses CPU-compatible pip wheels by default. Its release configuration selects
-CPU; source configuration is unchanged. AMD ROCm and NVIDIA GPU environments need
+English01 and Japanese01 use CPU-compatible pip wheels by default. Their release
+configurations select CPU; source configuration is unchanged. AMD ROCm and NVIDIA GPU environments need
 separate, compatible driver/runtime preparation before changing that setting.
-Whisper models download on first use. English01 manages Ollama on launch and may download
-its configured model. English03 expects a running Ollama endpoint; start the service
+Whisper models download on first use. English01 and Japanese01 manage Ollama on launch and
+may download their configured model. English03 expects a running Ollama endpoint; start the service
 and pull the model named by the release config, for example `ollama pull qwen2.5:7b`.
 Model downloads and real AI inference are not part of packaging smoke tests.
 

@@ -7,7 +7,9 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent
-TOOLS = ['English01_AudioInsertChTTS', 'English02_SubtitlesToMobi', 'English03_BookEngInsertCh', 'Audio04_QMeiaPlayer', 'Audio01_AudioFilterTools', 'Audio02_Mp3ToOpusFiles', 'Audio03_ClassifyMusic', 'Video01_3DVideoManager']
+TOOLS = ['English01_AudioInsertChTTS', 'English02_SubtitlesToMobi', 'English03_BookEngInsertCh', 'Audio04_QMeiaPlayer', 'Audio01_AudioFilterTools', 'Audio02_Mp3ToOpusFiles', 'Audio03_ClassifyMusic', 'Video01_3DVideoManager', 'Japanese01_AudioInsertChTTS']
+# These runtimes use explicit components/<name>/bin paths; other tools use PATH.
+PODCAST = ('English01_AudioInsertChTTS', 'Japanese01_AudioInsertChTTS')
 
 
 def run(command):
@@ -36,16 +38,16 @@ def main():
              '-r', ROOT / f'requirements/{code}.txt'])
         required = {'English01_AudioInsertChTTS': ['ffmpeg', 'ffprobe', 'ollama'], 'English02_SubtitlesToMobi': ['ebook-convert'],
                     'English03_BookEngInsertCh': ['ebook-convert', 'pdftoppm', 'pdftotext', 'tesseract', 'ollama'], 'Audio04_QMeiaPlayer': [], 'Audio01_AudioFilterTools': [], 'Audio02_Mp3ToOpusFiles': ['ffmpeg', 'ffprobe'],
-                    'Audio03_ClassifyMusic': [], 'Video01_3DVideoManager': []}[code]
+                    'Audio03_ClassifyMusic': [], 'Video01_3DVideoManager': [],
+                    'Japanese01_AudioInsertChTTS': ['ffmpeg', 'ffprobe', 'ollama']}[code]
         missing = []
         for name in required:
             installed = shutil.which(name)
             if not installed:
                 missing.append(name)
                 continue
-            # English01's runtime uses explicit component paths; other tools use PATH.
             component = 'ffmpeg' if name in ('ffmpeg', 'ffprobe') else 'ollama'
-            folder = env / 'components' / (component + '/bin' if code == 'English01_AudioInsertChTTS' else 'bin')
+            folder = env / 'components' / (component + '/bin' if code in PODCAST else 'bin')
             folder.mkdir(parents=True, exist_ok=True)
             link = folder / name
             if not link.exists() and not link.is_symlink():

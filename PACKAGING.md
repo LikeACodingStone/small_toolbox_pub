@@ -9,6 +9,7 @@ is not invoked. Each branch can still run independently with its original script
 ./package.sh all --dry-run        # inspect detected worktrees and outputs
 ./package.sh Audio04 --setup         # prepare its environment, compile, verify, publish
 ./package.sh English01 English02 --setup    # select several tools
+./package.sh Japanese01 --setup      # Japanese audio insert (InsertSpeech only)
 ./package.sh all --setup         # build all four
 ./package.sh all                 # rebuild using prepared environments
 ```
@@ -25,7 +26,7 @@ main/
   package.sh
   packaging/                         # compiler and per-project adapters
   Envsetup/requirements/             # tracked environment recipes
-  Envsetup/environments/English01_AudioInsertChTTS/.venv/   # ignored local runtime
+  Envsetup/environments/<branch>/.venv/   # ignored local runtime
   Envsetup/build/                     # ignored C/compiler intermediates
   tools/<project>/linux-x86_64/       # release: launchers, native modules, assets
   code/toolbox_linux/                 # UI discovery scripts
@@ -55,13 +56,14 @@ bash Envsetup/setup_env.sh
 ```
 
 Refresh the UI after adding launchers. Each project has exactly one entry.
-English01 and English03 open a new terminal in the complete release directory; no processing
+English01, English03 and Japanese01 open a new terminal in the complete release directory; no processing
 starts automatically. Type `./podcast insert-speech`, `./podcast subtitle-only`, or
-`./podcast translate-audio` for English01. For English03, type `./run --help` or
+`./podcast translate-audio` for English01, and `./podcast insert-speech` for Japanese01
+(its editable JLPT lists are in `config/InsertSpeech/data/`). For English03, type `./run --help` or
 `./run --input PATH`. The shell stays open after a command completes.
 English02 opens its browser UI; Audio04 opens the music player.
 
-Use `English01`, `English02`, `English03`, `Audio01`–`Audio04`, or `Video01` as the tool parameter
+Use `English01`, `English02`, `English03`, `Japanese01`, `Audio01`–`Audio04`, or `Video01` as the tool parameter
 (`all` builds every one). Audio01–03 and Video01 are PyQt apps compiled by the generic adapter (IDs Audio01–Video01;
 recipes in `Envsetup/requirements/`). Document01/02 and Video02 are not packaged (no compilable Python app).
 Old English01–Audio04 and 001–004 parameters are not accepted.
@@ -79,6 +81,7 @@ Each release supports a smoke test without processing user documents:
 ```bash
 tools/Audio04_QMeiaPlayer/linux-x86_64/run --self-check
 tools/English01_AudioInsertChTTS/linux-x86_64/podcast insert-speech --self-check
+tools/Japanese01_AudioInsertChTTS/linux-x86_64/podcast insert-speech --self-check
 ```
 
 Set `QT_QPA_PLATFORM=offscreen SDL_AUDIODRIVER=dummy` when testing Audio04 without a

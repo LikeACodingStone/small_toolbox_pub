@@ -11,7 +11,7 @@ from terminal import add_terminal_entry
 
 class TerminalTests(unittest.TestCase):
     def test_manual_shell_and_terminal_dispatch(self):
-        for code in ('English01_AudioInsertChTTS', 'English03_BookEngInsertCh'):
+        for code in ('English01_AudioInsertChTTS', 'English03_BookEngInsertCh', 'Japanese01_AudioInsertChTTS'):
             with self.subTest(code=code), tempfile.TemporaryDirectory(prefix='release space ') as folder:
                 root = Path(folder)
                 add_terminal_entry(root, code)
