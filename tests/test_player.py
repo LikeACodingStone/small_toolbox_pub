@@ -163,8 +163,10 @@ class PlayerTests(unittest.TestCase):
 
     def test_layout_icons_and_end_of_track(self):
         p = self.player
-        for button in p.buttons.values():
-            self.assertFalse(button.icon().isNull())
+        for key, button in p.buttons.items():
+            # Artwork buttons carry an icon; DEL / RESTORE / RESTORE MOVE / CLASSIFY are Qt-drawn text.
+            self.assertTrue(not button.icon().isNull() or button.text().strip(), key)
+        self.assertIn('CLASSIFY', p.buttons['classify'].text())
         p.layout_controls(True)
         self.assertEqual(p.width(),360)
         self.assertFalse(p.buttons['delete'].isVisible())
@@ -172,6 +174,8 @@ class PlayerTests(unittest.TestCase):
         for key in ['eye','mode','scope','restore','restore_move']:
             self.assertTrue(p.rect().contains(p.buttons[key].geometry()))
         self.assertTrue(p.rect().contains(p.lyrics_view.geometry()))
+        self.assertTrue(p.log_edit.isVisible())   # compact mode keeps a status line
+        self.assertTrue(p.rect().contains(p.log_edit.geometry()))
         p.layout_controls(False)
         self.assertTrue(p.log_edit.isVisible())
         for key,button in p.buttons.items():
@@ -190,6 +194,36 @@ class PlayerTests(unittest.TestCase):
         p.change_volume(-1000)
         self.assertEqual(p.volume,0)
 
+
+    def test_layouts_do_not_cover_text(self):
+        """No two visible controls overlap, and every Qt-drawn label fits inside its button."""
+        from PyQt5.QtGui import QFontMetrics
+        p = self.player
+        p.log('Moved 3 tracks by The Northbound to metal')
+        p.name_edit.show_text('The Northbound - Midnight Drive on the Long Empty Highway (Live).mp3')
+        for compact in (False, True):
+            p.layout_controls(compact)
+            widgets = [w for w in list(p.buttons.values()) + [p.name_edit, p.path_edit, p.log_edit, p.clock_label,
+                       p.count_label, p.lyrics_view] if not w.isHidden()]
+            for i, a in enumerate(widgets):
+                self.assertTrue(p.rect().contains(a.geometry()), a.accessibleName() or type(a).__name__)
+                for b in widgets[i + 1:]:
+                    self.assertFalse(a.geometry().intersects(b.geometry()),
+                                     (compact, a.accessibleName() or type(a).__name__, b.accessibleName() or type(b).__name__))
+            for key in ('restore', 'restore_move', 'delete', 'classify'):
+                button = p.buttons[key]
+                if button.isHidden():
+                    continue
+                need = QFontMetrics(button.font()).horizontalAdvance(button.text())
+                if not button.icon().isNull():
+                    need += button.iconSize().width() + 4
+                self.assertLessEqual(need + 8, button.width(), key)
+            # Long names shrink but never below 95 % spacing / 8 pt; the rest is elided.
+            font = p.name_edit.font()
+            self.assertGreaterEqual(font.pointSizeF(), 8.0)
+            self.assertGreaterEqual(font.letterSpacing(), 95.0)
+            self.assertTrue(p.name_edit.text().endswith('…'))
+            self.assertEqual(p.name_edit.toPlainText(), 'The Northbound - Midnight Drive on the Long Empty Highway (Live).mp3')
 
 if __name__=='__main__':
     unittest.main()

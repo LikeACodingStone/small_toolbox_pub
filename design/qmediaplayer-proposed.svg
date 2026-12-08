@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1010" height="370" viewBox="0 0 1010 370" font-family="'Segoe UI', 'DejaVu Sans', 'Noto Sans', Arial, sans-serif">
+<rect x="0.00" y="0.00" width="1010.00" height="370.00" rx="0" fill="#E9EEF3"/>
+<g transform="translate(0 20) scale(1)"><rect x="15.00" y="22.00" width="572.00" height="226.00" rx="12" fill="#00b7ed" stroke="#657d85" stroke-width="1"/>
+<rect x="26.75" y="32.75" width="93.50" height="27.50" rx="6" fill="#ECEFF3" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="73.50" y="51.18" font-size="13" font-weight="700" fill="#546474" text-anchor="middle">other</text>
+<rect x="131.75" y="32.75" width="93.50" height="27.50" rx="6" fill="#FCE6EE" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="178.50" y="51.18" font-size="13" font-weight="700" fill="#D63A73" text-anchor="middle">rockPOP</text>
+<rect x="26.75" y="67.75" width="93.50" height="27.50" rx="6" fill="#E2EBFB" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="73.50" y="86.18" font-size="13" font-weight="700" fill="#2563C9" text-anchor="middle">blues</text>
+<rect x="131.75" y="67.75" width="93.50" height="27.50" rx="6" fill="#FAEFD9" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="178.50" y="86.18" font-size="13" font-weight="700" fill="#A86A12" text-anchor="middle">country</text>
+<rect x="26.75" y="102.75" width="93.50" height="27.50" rx="6" fill="#FBE6DF" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="73.50" y="121.18" font-size="13" font-weight="700" fill="#C8411E" text-anchor="middle">chinese</text>
+<rect x="131.75" y="102.75" width="93.50" height="27.50" rx="6" fill="#EEE6FC" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="178.50" y="121.18" font-size="13" font-weight="700" fill="#7B3FE4" text-anchor="middle">punk</text>
+<rect x="26.75" y="137.75" width="93.50" height="27.50" rx="6" fill="#F8E1E3" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="73.50" y="156.18" font-size="13" font-weight="700" fill="#A3202B" text-anchor="middle">hardrock</text>
+<rect x="131.75" y="137.75" width="93.50" height="27.50" rx="6" fill="#DDF3EF" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="178.50" y="156.18" font-size="13" font-weight="700" fill="#0F8C7E" text-anchor="middle">jPop</text>
+<rect x="26.75" y="172.75" width="93.50" height="27.50" rx="6" fill="#E7E6F8" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="73.50" y="191.18" font-size="13" font-weight="700" fill="#4F46B8" text-anchor="middle">solo</text>
+<rect x="131.75" y="172.75" width="93.50" height="27.50" rx="6" fill="#DDE2E8" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="178.50" y="191.18" font-size="13" font-weight="700" fill="#2F3B48" text-anchor="middle">metal</text>
+<rect x="233.50" y="31.50" width="280.00" height="28.00" rx="4" fill="#b0e0e6" stroke="#657d85" stroke-width="1"/>
+<text x="239.00" y="49.82" font-size="12" font-weight="400" fill="#303030" text-anchor="start">The Northbound - Midnight Drive on the Lo…</text>
+<rect x="519.50" y="31.50" width="57.00" height="28.00" rx="4" fill="#ffe0a9" stroke="#657d85" stroke-width="1"/>
+<text x="548.00" y="49.82" font-size="12" font-weight="700" fill="#903a18" text-anchor="middle">12/500</text>
+<rect x="233.50" y="67.50" width="109.00" height="28.00" rx="4" fill="#ffe0a9" stroke="#657d85" stroke-width="1"/>
+<text x="288.00" y="85.82" font-size="12" font-weight="700" fill="#903a18" text-anchor="middle">01:48 / 03:40</text>
+<rect x="350.75" y="67.75" width="76.50" height="27.50" rx="6" fill="#F2F6FA" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<path d="M389.0,76.0 L380.0,81.5 L389.0,87.0 Z" fill="#007FAD"/>
+<path d="M398.0,76.0 L389.0,81.5 L398.0,87.0 Z" fill="#007FAD"/>
+<rect x="433.75" y="67.75" width="58.50" height="27.50" rx="6" fill="#007FAD" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<rect x="457.00" y="75.50" width="4.00" height="12.00" rx="0" fill="#FFFFFF"/>
+<rect x="465.00" y="75.50" width="4.00" height="12.00" rx="0" fill="#FFFFFF"/>
+<rect x="498.75" y="67.75" width="77.50" height="27.50" rx="6" fill="#F2F6FA" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<path d="M528.5,76.0 L537.5,81.5 L528.5,87.0 Z" fill="#007FAD"/>
+<path d="M537.5,76.0 L546.5,81.5 L537.5,87.0 Z" fill="#007FAD"/>
+<rect x="233.75" y="103.75" width="53.50" height="27.50" rx="6" fill="#FFFFFF" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="260.50" y="121.46" font-size="11" font-weight="600" fill="#182D42" text-anchor="middle">VOL −</text>
+<rect x="288.75" y="103.75" width="53.50" height="27.50" rx="6" fill="#FFFFFF" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="315.50" y="121.46" font-size="11" font-weight="600" fill="#182D42" text-anchor="middle">VOL +</text>
+<rect x="350.75" y="103.75" width="76.50" height="27.50" rx="6" fill="#FFFFFF" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<g transform="translate(379.50 108.00) scale(0.7917)" fill="none" stroke="#182D42" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2,12 C5,6.5 19,6.5 22,12 C19,17.5 5,17.5 2,12 Z"/><path d="M9,12 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"/></g>
+<rect x="433.75" y="103.75" width="58.50" height="27.50" rx="6" fill="#FFFFFF" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<g transform="translate(453.50 108.00) scale(0.7917)" fill="none" stroke="#007FAD" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17,2 L21,6 L17,10"/><path d="M3,11 V9 a3,3 0 0,1 3,-3 H21"/><path d="M7,22 L3,18 L7,14"/><path d="M21,13 V15 a3,3 0 0,1 -3,3 H3"/></g>
+<rect x="498.75" y="103.75" width="77.50" height="27.50" rx="6" fill="#0F8C7E" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<g transform="translate(528.00 108.00) scale(0.7917)" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5,7 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"/><path d="M1,21 a7,7 0 0,1 14,0"/><path d="M16,4 a3,3 0 0,1 0,6"/><path d="M18,14 a6,6 0 0,1 5,7"/></g>
+<rect x="233.75" y="138.75" width="38.50" height="27.50" rx="6" fill="#FCE8E9" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="253.00" y="156.10" font-size="10" font-weight="700" fill="#AC3540" text-anchor="middle">DEL</text>
+<rect x="278.75" y="138.75" width="64.50" height="27.50" rx="6" fill="#DDF3EF" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="311.00" y="156.10" font-size="10" font-weight="700" fill="#0F8C7E" text-anchor="middle">RESTORE</text>
+<rect x="349.75" y="138.75" width="102.50" height="27.50" rx="6" fill="#EEE6FC" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="401.00" y="156.10" font-size="10" font-weight="700" fill="#6B36C9" text-anchor="middle">RESTORE MOVE</text>
+<rect x="458.75" y="138.75" width="117.50" height="27.50" rx="6" fill="#B7791F" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<g transform="translate(470.00 146.00) scale(0.5417)" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3,7 a2,2 0 0,1 2,-2 H9 L11,7 H19 a2,2 0 0,1 2,2 V17 a2,2 0 0,1 -2,2 H5 a2,2 0 0,1 -2,-2 Z"/></g>
+<text x="488.00" y="156.10" font-size="10" font-weight="700" fill="#FFFFFF" text-anchor="start">SET CLASSIFY</text>
+<rect x="233.50" y="172.50" width="275.00" height="28.00" rx="4" fill="#b0e0e6" stroke="#657d85" stroke-width="1"/>
+<text x="239.00" y="190.82" font-size="12" font-weight="400" fill="#303030" text-anchor="start">Unsorted Collection 2026/Albums</text>
+<rect x="513.75" y="172.75" width="27.50" height="27.50" rx="6" fill="#FFFFFF" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<g transform="translate(519.50 178.50) scale(0.6667)" fill="none" stroke="#007FAD" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6,9 L12,15 L18,9"/></g>
+<circle cx="562" cy="186.5" r="14.25" fill="#D52C2C" stroke="rgba(0,0,0,0.16)" stroke-width=".75"/>
+<path d="M557,181.5 L567,191.5 M567,181.5 L557,191.5" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+<rect x="26.50" y="208.50" width="550.00" height="28.00" rx="4" fill="#b0e0e6" stroke="#657d85" stroke-width="1"/>
+<text x="32.00" y="226.82" font-size="12" font-weight="400" fill="#303030" text-anchor="start">✓  Moved 3 tracks by The Northbound to metal · Still playing</text></g>
+<g transform="translate(630 20) scale(1)"><rect x="0.50" y="0.50" width="359.00" height="329.00" rx="12" fill="#00b7ed" stroke="#657d85" stroke-width="1"/>
+<rect x="8.50" y="8.50" width="280.00" height="28.00" rx="4" fill="#b0e0e6" stroke="#657d85" stroke-width="1"/>
+<text x="14.00" y="26.82" font-size="12" font-weight="400" fill="#303030" text-anchor="start">The Northbound - Midnight Drive on the Lo…</text>
+<rect x="294.50" y="8.50" width="57.00" height="28.00" rx="4" fill="#ffe0a9" stroke="#657d85" stroke-width="1"/>
+<text x="323.00" y="26.82" font-size="12" font-weight="700" fill="#903a18" text-anchor="middle">12/500</text>
+<rect x="8.50" y="44.50" width="109.00" height="28.00" rx="4" fill="#ffe0a9" stroke="#657d85" stroke-width="1"/>
+<text x="63.00" y="62.82" font-size="12" font-weight="700" fill="#903a18" text-anchor="middle">01:48 / 03:40</text>
+<rect x="125.75" y="44.75" width="76.50" height="27.50" rx="6" fill="#F2F6FA" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<path d="M164.0,53.0 L155.0,58.5 L164.0,64.0 Z" fill="#007FAD"/>
+<path d="M173.0,53.0 L164.0,58.5 L173.0,64.0 Z" fill="#007FAD"/>
+<rect x="208.75" y="44.75" width="58.50" height="27.50" rx="6" fill="#007FAD" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<rect x="232.00" y="52.50" width="4.00" height="12.00" rx="0" fill="#FFFFFF"/>
+<rect x="240.00" y="52.50" width="4.00" height="12.00" rx="0" fill="#FFFFFF"/>
+<rect x="273.75" y="44.75" width="77.50" height="27.50" rx="6" fill="#F2F6FA" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<path d="M303.5,53.0 L312.5,58.5 L303.5,64.0 Z" fill="#007FAD"/>
+<path d="M312.5,53.0 L321.5,58.5 L312.5,64.0 Z" fill="#007FAD"/>
+<rect x="8.75" y="80.75" width="53.50" height="27.50" rx="6" fill="#FFFFFF" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="35.50" y="98.46" font-size="11" font-weight="600" fill="#182D42" text-anchor="middle">VOL −</text>
+<rect x="63.75" y="80.75" width="53.50" height="27.50" rx="6" fill="#FFFFFF" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="90.50" y="98.46" font-size="11" font-weight="600" fill="#182D42" text-anchor="middle">VOL +</text>
+<rect x="125.75" y="80.75" width="76.50" height="27.50" rx="6" fill="#007FAD" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<g transform="translate(154.50 85.00) scale(0.7917)" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2,12 C5,6.5 19,6.5 22,12 C19,17.5 5,17.5 2,12 Z"/><path d="M9,12 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"/><path d="M4,4 L20,20"/></g>
+<rect x="208.75" y="80.75" width="58.50" height="27.50" rx="6" fill="#FFFFFF" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<g transform="translate(228.50 85.00) scale(0.7917)" fill="none" stroke="#007FAD" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17,2 L21,6 L17,10"/><path d="M3,11 V9 a3,3 0 0,1 3,-3 H21"/><path d="M7,22 L3,18 L7,14"/><path d="M21,13 V15 a3,3 0 0,1 -3,3 H3"/></g>
+<rect x="273.75" y="80.75" width="77.50" height="27.50" rx="6" fill="#0F8C7E" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<g transform="translate(303.00 85.00) scale(0.7917)" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5,7 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"/><path d="M1,21 a7,7 0 0,1 14,0"/><path d="M16,4 a3,3 0 0,1 0,6"/><path d="M18,14 a6,6 0 0,1 5,7"/></g>
+<rect x="8.75" y="116.75" width="108.50" height="27.50" rx="6" fill="#DDF3EF" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="63.00" y="134.10" font-size="10" font-weight="700" fill="#0F8C7E" text-anchor="middle">RESTORE</text>
+<rect x="125.75" y="116.75" width="225.50" height="27.50" rx="6" fill="#EEE6FC" stroke="rgba(0,0,0,0.16)" stroke-width="0.75"/>
+<text x="238.50" y="134.10" font-size="10" font-weight="700" fill="#6B36C9" text-anchor="middle">RESTORE MOVE</text>
+<rect x="8.50" y="152.50" width="343.00" height="135.00" rx="8" fill="#FFFFFF" stroke="#657d85" stroke-width="1"/>
+<text x="20.00" y="167.06" font-size="8.5" font-weight="700" letter-spacing="1.2" fill="#007FAD" text-anchor="start">LYRICS</text>
+<text x="340.00" y="167.06" font-size="8.5" font-weight="700" letter-spacing="1.2" fill="#62758A" text-anchor="end">LRC · SYNCED</text>
+<text x="180.00" y="188.00" font-size="12.5" font-weight="400" fill="#62758A" text-anchor="middle">Headlights on the empty road</text>
+<text x="180.00" y="207.00" font-size="12.5" font-weight="400" fill="#62758A" text-anchor="middle">Counting mile signs as they go</text>
+<text x="180.00" y="226.54" font-size="14" font-weight="700" fill="#007FAD" text-anchor="middle">Radio hums a song I know</text>
+<text x="180.00" y="245.00" font-size="12.5" font-weight="400" fill="#62758A" text-anchor="middle">Midnight drive, we’re taking it slow</text>
+<text x="180.00" y="264.00" font-size="12.5" font-weight="400" fill="#62758A" text-anchor="middle">City lights fade out behind</text>
+<rect x="8.50" y="293.50" width="343.00" height="28.00" rx="4" fill="#b0e0e6" stroke="#657d85" stroke-width="1"/>
+<text x="14.00" y="311.82" font-size="12" font-weight="400" fill="#303030" text-anchor="start">✓  Moved 3 tracks by The Northbound to metal</text></g>
+</svg>

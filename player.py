@@ -38,26 +38,34 @@ def data_directory():
     return xdg / 'QMediaClassifier'
 
 
-class FittedText(QTextEdit):
+class FittedText(QLabel):
+    """One read-only line, vertically centred in its box.
+
+    Text first tightens letter spacing slightly (never below 95 %, so glyphs never touch), then
+    shrinks to 8 pt, then elides with "…". Paths drop leading folders first. Hover shows the full text.
+    """
+    BASE_PT, MIN_PT = 9.0, 8.0
+
     def __init__(self, parent, path=False, on_click=None):
         super().__init__(parent)
         self.path_mode = path
         self.on_click = on_click
-        if on_click:
-            self.viewport().setCursor(Qt.PointingHandCursor)
         self.full_text = ''
-        self.setReadOnly(True)
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setLineWrapMode(QTextEdit.NoWrap)
-        self.document().setDocumentMargin(2)
-        self.setStyleSheet('QTextEdit { background:#b0e0e6; border:1px solid #657d85; border-radius:4px; color:#303030; padding:1px; }')
+        if on_click:
+            self.setCursor(Qt.PointingHandCursor)
+        self.setTextFormat(Qt.PlainText)
+        self.setWordWrap(False)
+        self.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.setStyleSheet('QLabel { background:#b0e0e6; border:1px solid #657d85; border-radius:4px; color:#303030; padding:0 5px; }')
 
     def mousePressEvent(self, event):
         if self.on_click and event.button() == Qt.LeftButton:
             self.on_click()
         else:
             super().mousePressEvent(event)
+
+    def toPlainText(self):
+        return self.full_text
 
     def show_text(self, value):
         self.full_text = str(value)
@@ -72,26 +80,28 @@ class FittedText(QTextEdit):
         if not hasattr(self, 'full_text'):
             return
         value = self.full_text
-        font = QFont(UI_FONT, 9)
-        space = max(1, self.viewport().width() - 8)
+        font = QFont(UI_FONT)
+        font.setPointSizeF(self.BASE_PT)
+        space = max(1, self.contentsRect().width() - 2)
+        width = lambda text: QFontMetrics(font).horizontalAdvance(text)
         if self.path_mode:
             shown = value
-            while QFontMetrics(font).horizontalAdvance(shown) > space:
+            while width(shown) > space:
                 parts = shown.replace('\\', '/').split('/')
                 if len(parts) <= 1:
                     shown = QFontMetrics(font).elidedText(shown, Qt.ElideLeft, space)
                     break
                 shown = '/'.join(parts[1:])
         else:
-            for spacing in (100, 95, 90, 85, 80):
+            for spacing in (100, 97.5, 95):
                 font.setLetterSpacing(QFont.PercentageSpacing, spacing)
-                if QFontMetrics(font).horizontalAdvance(value) <= space:
+                if width(value) <= space:
                     break
-            while QFontMetrics(font).horizontalAdvance(value) > space and font.pointSizeF() > 7:
-                font.setPointSizeF(font.pointSizeF() - 0.5)
+            while width(value) > space and font.pointSizeF() > self.MIN_PT:
+                font.setPointSizeF(max(self.MIN_PT, font.pointSizeF() - 0.5))
             shown = QFontMetrics(font).elidedText(value, Qt.ElideRight, space)
         self.setFont(font)
-        self.setPlainText(shown)
+        self.setText(shown)
 
 
 class LyricsView(QTextEdit):
@@ -104,6 +114,14 @@ class LyricsView(QTextEdit):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setStyleSheet('QTextEdit { background:#ffffff; border:1px solid #657d85; border-radius:8px; color:#182D42; }')
+        # Header row (LYRICS · source) above the scrolling text.
+        self.setViewportMargins(0, 18, 0, 0)
+        caption = 'background:transparent; border:0; font:bold 9px "' + UI_FONT + '"; letter-spacing:1px; color:'
+        self.caption = QLabel('LYRICS', self)
+        self.caption.setStyleSheet(caption + '#007FAD;')
+        self.source = QLabel('', self)
+        self.source.setStyleSheet(caption + '#62758A;')
+        self.source.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.lyrics = lyrics.NONE
         self.current = None
         self.touched = 0.0
@@ -116,8 +134,15 @@ class LyricsView(QTextEdit):
         self.touched = time.monotonic()
         super().mousePressEvent(event)
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.caption.setGeometry(12, 4, 80, 14)
+        self.source.setGeometry(self.width() - 152, 4, 140, 14)
+
     def set_lyrics(self, value):
         self.lyrics = value or lyrics.NONE
+        self.source.setText(f'{self.lyrics.source} · SYNCED' if self.lyrics and self.lyrics.timed
+                            else (self.lyrics.source if self.lyrics else ''))
         self.current = None
         self.render(-1)
         self.verticalScrollBar().setValue(0)
@@ -205,6 +230,26 @@ class Player(QWidget):
         if auto_start:
             QTimer.singleShot(0, self.startup)
 
+    # Text buttons: (fill, ink). Labels are drawn by Qt at 10 px bold; widths come from measured text.
+    TEXT_BUTTONS = {'delete': ('DEL', '#FCE8E9', '#AC3540'), 'restore': ('RESTORE', '#DDF3EF', '#0F8C7E'),
+                    'restore_move': ('RESTORE MOVE', '#EEE6FC', '#6B36C9')}
+
+    @staticmethod
+    def text_style(fill, ink):
+        return ('QPushButton {border:1px solid rgba(0,0,0,40); padding:0; border-radius:6px; background:%s; color:%s; '
+                'font:bold 10px "%s";} QPushButton:pressed {border:2px solid #e64b42;} '
+                'QPushButton:disabled {background:#a0a0a0;}' % (fill, ink, UI_FONT))
+
+    def make_text_button(self, key, tooltip, label, fill, ink, callback):
+        button = QPushButton(label, self)
+        button.setAccessibleName(tooltip)
+        button.setToolTip(tooltip)
+        button.setCursor(Qt.PointingHandCursor)
+        button.setStyleSheet(self.text_style(fill, ink))
+        button.clicked.connect(callback)
+        self.buttons[key] = button
+        return button
+
     def make_button(self, key, label, icon, callback, width=55, height=29):
         button = QPushButton(self)
         button.setAccessibleName(label)
@@ -224,26 +269,28 @@ class Player(QWidget):
     def make_ui(self):
         for style in STYLES:
             self.make_button(style, style, style.upper(), lambda checked=False, s=style: self.classify(s),95)
+        # Icon widths match the PNG artwork (tools/generate_icons.py), so nothing is stretched.
         specs = [
             ('vol_down','Volume -10%','VOL-',lambda: self.change_volume(-10),55),
             ('vol_up','Volume +10%','VOL+',lambda: self.change_volume(10),55),
             ('previous','Previous track','PlayPre',self.previous,78),
             ('play','Play / Pause','Play',self.toggle_play,60),
             ('next','Next track','PlayNext',self.next_track,79),
-            ('eye','Genres shown · click to show lyrics','EYE',lambda: self.layout_controls(not self.compact),55),
-            ('mode','Sequential · click for random','SEQ',lambda: self.set_mode('SEQ' if self.mode=='RANDOM' else 'RANDOM'),55),
-            ('scope','Move all songs by this singer','SINGER',lambda: self.set_scope('ONE' if self.scope=='SINGER' else 'SINGER'),78),
-            ('restore','Restore last deleted track','RESTORE',self.restore,60),
-            ('restore_move','Move the last classified song(s) back','RESTORE_MOVE',self.restore_move,79),
-            ('delete','Delete current track','DEL',self.delete_current,110),
-            ('classify','Choose the classify folder','CLASSIFY',self.choose_classify,55),
-            ('recent','Recent folders','RECENT',self.show_recent,26),
+            ('eye','Genres shown · click to show lyrics','EYE',lambda: self.layout_controls(not self.compact),78),
+            ('mode','Sequential · click for random','SEQ',lambda: self.set_mode('SEQ' if self.mode=='RANDOM' else 'RANDOM'),60),
+            ('scope','Move all songs by this singer','SINGER',lambda: self.set_scope('ONE' if self.scope=='SINGER' else 'SINGER'),79),
+            ('recent','Recent folders','RECENT',self.show_recent,29),
         ]
         for key,label,icon,callback,width in specs:
             self.make_button(key,label,icon,callback,width)
         self.make_button('exit','Exit','EXIT',self.close,30,30)
-        self.time_label = self.make_label()
-        self.total_label = self.make_label()
+        self.make_text_button('delete','Delete current track',*self.TEXT_BUTTONS['delete'],self.delete_current)
+        self.make_text_button('restore','Restore last deleted track',*self.TEXT_BUTTONS['restore'],self.restore)
+        self.make_text_button('restore_move','Move the last classified song(s) back',*self.TEXT_BUTTONS['restore_move'],self.restore_move)
+        classify = self.make_text_button('classify','Choose the classify folder','SET CLASSIFY','#B7791F','#FFFFFF',self.choose_classify)
+        classify.setIcon(QIcon(str(ICONS / 'FOLDER.png')))
+        classify.setIconSize(QSize(13, 13))
+        self.clock_label = self.make_label()
         self.count_label = self.make_label()
         self.name_edit = FittedText(self)
         self.path_edit = FittedText(self, path=True, on_click=self.choose_folder)
@@ -257,33 +304,48 @@ class Player(QWidget):
         label.setStyleSheet('background:#ffe0a9; color:#903a18; border:1px solid #657d85; border-radius:4px; font:bold 12px "' + UI_FONT + '";')
         return label
 
+    # (x, y, width) of each control; every row is 29 px high. See design/qmediaplayer-proposed.svg.
+    FULL = {'name': (233, 31, 281), 'count': (519, 31, 58),
+            'clock': (233, 67, 110), 'previous': (350, 67, 78), 'play': (433, 67, 60), 'next': (498, 67, 79),
+            'vol_down': (233, 103, 55), 'vol_up': (288, 103, 55), 'eye': (350, 103, 78), 'mode': (433, 103, 60), 'scope': (498, 103, 79),
+            'delete': (233, 138, 40), 'restore': (278, 138, 66), 'restore_move': (349, 138, 104), 'classify': (458, 138, 119),
+            'path': (233, 172, 276), 'recent': (513, 172, 29), 'exit': (547, 171, 30),
+            'log': (26, 208, 551)}
+    COMPACT = {'name': (8, 8, 281), 'count': (294, 8, 58),
+               'clock': (8, 44, 110), 'previous': (125, 44, 78), 'play': (208, 44, 60), 'next': (273, 44, 79),
+               'vol_down': (8, 80, 55), 'vol_up': (63, 80, 55), 'eye': (125, 80, 78), 'mode': (208, 80, 60), 'scope': (273, 80, 79),
+               'restore': (8, 116, 110), 'restore_move': (125, 116, 227),
+               'log': (8, 293, 344)}
+    FULL_SIZE, COMPACT_SIZE = (598, 262), (360, 330)
+    LYRICS_RECT = (8, 152, 344, 136)
+
     def layout_controls(self, compact):
-        """Full: genres + folder controls. Compact (eye closed): playback rows + scrolling lyrics."""
+        """Full: genres + folder controls + status row. Compact (eye closed): playback rows, lyrics, status line."""
         self.compact = compact
-        self.setFixedSize(360 if compact else 598, 262 if compact else 228)
-        dx, dy = (-227,-23) if compact else (0,0)
+        self.setFixedSize(*(self.COMPACT_SIZE if compact else self.FULL_SIZE))
         for i,style in enumerate(STYLES):
             self.buttons[style].move(26 + (i%2)*105,32+(i//2)*35)
             self.buttons[style].setVisible(not compact)
-        for key,x,y in [('vol_down',233,67),('vol_up',288,67),('previous',350,67),('play',433,67),('next',498,67),
-                        ('eye',233,103),('mode',288,103),('scope',350,103),('restore',433,103),('restore_move',498,103)]:
-            self.buttons[key].move(x+dx,y+dy)
-        for key,x,y in [('delete',233,138),('classify',233,172),('recent',521,172),('exit',548,171)]:
-            self.buttons[key].move(x,y)
-            self.buttons[key].setVisible(not compact)
-        for widget,x,y,w in [(self.time_label,233,31,55),(self.total_label,288,31,55),(self.count_label,519,31,58),(self.name_edit,350,31,164)]:
-            widget.setGeometry(x+dx,y+dy,w,29)
-        self.path_edit.setGeometry(288,172,231,29)
-        self.log_edit.setGeometry(350,138,227,29)
-        self.path_edit.setVisible(not compact)
-        self.log_edit.setVisible(not compact)
-        self.lyrics_view.setGeometry(8,116,344,138)
+        widgets = dict(self.buttons, name=self.name_edit, count=self.count_label, clock=self.clock_label,
+                       path=self.path_edit, log=self.log_edit)
+        places = self.COMPACT if compact else self.FULL
+        for key, widget in widgets.items():
+            if key in STYLES:
+                continue
+            place = places.get(key)
+            widget.setVisible(place is not None)
+            if place:
+                x, y, w = place
+                widget.setGeometry(x, y, w, 30 if key == 'exit' else 29)
+        self.lyrics_view.setGeometry(*self.LYRICS_RECT)
         self.lyrics_view.setVisible(compact)
         eye = self.buttons['eye']
         eye.setIcon(QIcon(str(ICONS / ('EYE_OFF.png' if compact else 'EYE.png'))))
         tip = 'Lyrics shown · click to show genres' if compact else 'Genres shown · click to show lyrics'
         eye.setToolTip(tip)
         eye.setAccessibleName(tip)
+        for key in ('eye', 'mode', 'scope', 'recent'):
+            self.buttons[key].setIconSize(self.buttons[key].size())
         if compact:
             self.lyrics_view.current = None
             self.update_lyrics()
@@ -294,7 +356,7 @@ class Player(QWidget):
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setBrush(QColor('#00b7ed'))
         painter.setPen(QPen(QColor('#657d85'),1))
-        rect = QRectF(0.5,0.5,359,261) if self.compact else QRectF(15,22,572,192)
+        rect = QRectF(0.5,0.5,359,329) if self.compact else QRectF(15,22,572,226)
         painter.drawRoundedRect(rect,12,12)
 
     def mousePressEvent(self,event):
@@ -372,7 +434,8 @@ class Player(QWidget):
     def update_classify_button(self):
         folder = self.library.classify_dir
         button = self.buttons['classify']
-        button.setIcon(QIcon(str(ICONS / ('CLASSIFY.png' if folder else 'CLASSIFY_SET.png'))))
+        button.setText(' CLASSIFY' if folder else ' SET CLASSIFY')
+        button.setStyleSheet(self.text_style('#007FAD' if folder else '#B7791F', '#FFFFFF'))
         button.setToolTip(f'Classify folder: {folder}\nClick to choose another' if folder else 'Choose the classify folder')
 
     def update_lyrics(self):
@@ -653,8 +716,7 @@ class Player(QWidget):
 
     def update_labels(self):
         elapsed = self.elapsed + (time.monotonic()-self.started_at if self.playing else 0)
-        self.time_label.setText(self.time_text(elapsed))
-        self.total_label.setText(self.time_text(self.duration))
+        self.clock_label.setText(f'{self.time_text(elapsed)} / {self.time_text(self.duration)}')
         index = self.library.tracks.index(self.current)+1 if self.current in self.library.tracks else 0
         self.count_label.setText(f'{index}/{len(self.library.tracks)}')
 
@@ -675,6 +737,10 @@ class Player(QWidget):
 
 
 def main():
+    # Scale by the exact factor (e.g. 1.25 on a 125 % Windows display). Qt 5 otherwise rounds the widget
+    # scale to 1 while fonts still grow, which pushes text out of the fixed 29 px boxes.
+    if hasattr(QApplication, 'setHighDpiScaleFactorRoundingPolicy'):
+        QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     QApplication.setAttribute(Qt.AA_EnableHighDpiScaling)
     QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps)
     app = QApplication(sys.argv)

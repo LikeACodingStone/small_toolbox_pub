@@ -45,13 +45,13 @@ A graphical session and audio output are required. For xrdp, the system must pro
 
 - **Folder path** (bottom row): click it to choose a source folder. Subfolders are scanned, excluding `tmp_trash`, `classify`, the chosen classify folder, hidden audio files and symbolic links. The player remembers the folder and track, and starts the track from the beginning next time.
 - **⌄** (beside the path) lists the five most recently opened folders; pick one to reopen it, or choose another folder.
-- **CLASSIFY** chooses the folder that receives the genre subfolders. The path is stored but not displayed (hover to see it); click again to change it. Until one is chosen the button reads **SET CLASSIFY** (amber), and clicking a genre asks for the folder first.
+- **CLASSIFY** (folder icon) chooses the folder that receives the genre subfolders. The path is stored but not displayed (hover to see it); click again to change it. Until one is chosen the button reads **SET CLASSIFY** (amber), and clicking a genre asks for the folder first.
 - **Genre buttons** immediately move the current file to `<classify>/<genre>/`. Playback continues uninterrupted to the end, then advances. Paused tracks remain paused. Repeated classification is ignored. Playback uses a private temporary file so Windows does not lock the original; this requires temporary disk space for one audio file.
 - **Move scope** (person / people icon): *one person* moves only the current song; *two people* (default) also moves every other track by the same singer (file name text before ` - `; names without it move alone).
 - **VOL- / VOL+** change player volume by 10 percentage points.
 - **Previous / Play-Pause / Next** control playback. Random-mode Previous follows navigation history.
 - **Sequential / random** (repeat / red shuffle icon) is one toggle. Sequential playback loops. Random playback shuffles using a timestamp seed, avoids repeats within each round, and avoids repeating the last track at the start of the next round when possible. The random queue is persisted across restarts.
-- **Eye** switches layouts. Open eye: full layout with genres. Crossed eye: compact layout whose lower panel shows the current song's lyrics, scrolling with playback. Timed `.lrc` lines highlight and stay centred; untimed lyrics scroll in proportion to the position. Scrolling the panel by hand pauses auto-scroll for a few seconds. Lyrics come from `Song.lrc` / `Song.txt` beside the song (UTF-8, UTF-16 or GBK), else from lyrics embedded in the file (MP3 USLT, FLAC/OGG/Opus `LYRICS`, M4A `©lyr`).
+- **Eye** switches layouts. Open eye: full layout with genres. Crossed eye: compact layout with playback controls, RESTORE / RESTORE MOVE, a lyrics panel and the status line. The lyrics scroll with playback. Timed `.lrc` lines highlight and stay centred; untimed lyrics scroll in proportion to the position. Scrolling the panel by hand pauses auto-scroll for a few seconds. Lyrics come from `Song.lrc` / `Song.txt` beside the song (UTF-8, UTF-16 or GBK), else from lyrics embedded in the file (MP3 USLT, FLAC/OGG/Opus `LYRICS`, M4A `©lyr`).
 - **DEL** moves the current unclassified track into `<source>/tmp_trash` without confirmation, then advances. The file name is appended to `<classify>/cache/YYYY-MM.txt` (one file per month, created automatically; each line is `date time<TAB>file name`). Without a classify folder the deletion is not listed.
 - **RESTORE MOVE** moves the files of the latest genre click (one song or the whole singer's batch) back to where they came from, without interrupting playback. Click again to undo earlier clicks; the last 20 batches per source folder survive restarts.
 - **RESTORE** restores the most recently deleted track to its original location without interrupting playback. Each source folder independently retains up to 10 deleted tracks. Deleting an 11th permanently removes the oldest retained track without confirmation. Restore records survive restarts.
@@ -59,7 +59,9 @@ A graphical session and audio output are required. For xrdp, the system must pro
 
 Moves and restores add a numeric suffix if the destination exists; existing files are never overwritten. Classified tracks leave the pending list immediately; the counter can show `0/N` while that track finishes.
 
-The track name first reduces letter spacing, then font size, then uses an ellipsis if needed. Long folder paths omit leading components. Hover to see full text. The log field shows the most recent brief message; hover to view error details. In compact mode, hover over the background for the latest message.
+Text fields are single lines centred vertically in their boxes. The track name and status line first tighten letter spacing slightly (never below 95 %, so letters never touch), then shrink to 8 pt, then end with an ellipsis. Long folder paths omit leading components. Hover to see full text. The status line (bottom row; under the lyrics in compact mode) shows the most recent brief message; hover to view error details. The clock shows elapsed / total time.
+
+The window scales by the exact display factor (for example 125 % on Windows), so text and boxes grow together.
 
 ## Storage and formats
 
@@ -75,9 +77,10 @@ Audio uses pygame/SDL_mixer. MP3, WAV, OGG, Opus (`.opus`) and FLAC are supporte
 - `player.py`: UI, playback and application entry point.
 - `library.py`: scanning, database, shuffle queue, recent folders and file operations (classify, move-back, delete list).
 - `lyrics.py`: sidecar and embedded lyrics, LRC parsing.
-- `Icons/`: only the 29 PNGs used by buttons, including both states of each toggle.
+- `Icons/`: the 25 PNGs used by buttons, including both states of each toggle. DEL, RESTORE, RESTORE MOVE and CLASSIFY are text drawn by Qt, so they follow system scaling.
 - `tools/generate_icons.py`: rebuilds high-resolution button artwork with Qt (`QT_QPA_PLATFORM=offscreen python tools/generate_icons.py`); no extra dependency.
-- `tests/`: temporary-file and offscreen playback tests.
+- `design/`: SVG drawings of the layout (`qmediaplayer-proposed.svg` is the implemented one; `qmediaplayer-review.svg` lists the fixed issues) and their generator `draw_ui_svg.py`.
+- `tests/`: temporary-file and offscreen playback tests, including a check that no controls overlap and every button label fits.
 - `run_player.sh` / `run_player.bat`: Linux / Windows launchers.
 - `QMediaPlayer.spec`: Windows PyInstaller configuration.
 

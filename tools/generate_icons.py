@@ -29,6 +29,7 @@ PATHS = {
     'person': ['M9,7 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0', 'M5,21 a7,7 0 0,1 14,0'],
     'people': ['M5,7 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0', 'M1,21 a7,7 0 0,1 14,0', 'M16,4 a3,3 0 0,1 0,6', 'M18,14 a6,6 0 0,1 5,7'],
     'chevron_down': ['M6,9 L12,15 L18,9'],
+    'folder': ['M3,7 a2,2 0 0,1 2,-2 H9 L11,7 H19 a2,2 0 0,1 2,2 V17 a2,2 0 0,1 -2,2 H5 a2,2 0 0,1 -2,-2 Z'],
 }
 
 
@@ -97,6 +98,17 @@ def icon_button(name, glyph, width, fill, color, height=29, size=19):
     save(image, p, name)
 
 
+def glyph_only(name, glyph, size, color):
+    """Transparent glyph for buttons whose text Qt draws (e.g. the folder before SET CLASSIFY)."""
+    image = QImage(size * SCALE, size * SCALE, QImage.Format_ARGB32_Premultiplied)
+    image.fill(Qt.transparent)
+    p = QPainter(image)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.scale(SCALE, SCALE)
+    icon(p, glyph, size / 2, size / 2, color, size)
+    save(image, p, name)
+
+
 def main():
     global FONT
     app = QGuiApplication.instance() or QGuiApplication(sys.argv)
@@ -106,9 +118,8 @@ def main():
         text_button(label.upper(), label, 95, fill, color, 13, weight=QFont.Bold, spacing=100)
     text_button('VOL-', 'VOL −', 55, WHITE, INK, 11)
     text_button('VOL+', 'VOL +', 55, WHITE, INK, 11)
-    text_button('DEL', 'DEL', 110, '#FCE8E9', '#AC3540', 11)
-    text_button('RESTORE_MOVE', 'RESTORE MOVE', 79, '#EEE6FC', '#6B36C9', 8.5, spacing=100)
-    text_button('RESTORE', 'RESTORE', 60, '#DDF3EF', TEAL, 9.5, spacing=100)
+    # DEL, RESTORE, RESTORE MOVE and (SET) CLASSIFY are text buttons drawn by Qt in player.py,
+    # so their labels stay sharp and follow system scaling.
     # Transport: drawn glyphs instead of characters, so they centre exactly with any font.
     for name, left, width in (('PlayPre', True, 78), ('PlayNext', False, 79)):
         image, p = canvas(width, 29, '#F2F6FA')
@@ -124,16 +135,15 @@ def main():
     p.fillRect(QRectF(32, 8.5, 4, 12), QColor(WHITE))
     save(image, p, 'Pause')
     # One-button toggles: genres/lyrics, sequential/random, one song/whole singer.
-    icon_button('EYE', 'eye', 55, WHITE, INK)
-    icon_button('EYE_OFF', 'eye_off', 55, BLUE, WHITE)
-    icon_button('SEQ', 'repeat', 55, WHITE, BLUE)
-    icon_button('RANDOM', 'shuffle', 55, RED, WHITE)
-    icon_button('ONE', 'person', 78, WHITE, TEAL)
-    icon_button('SINGER', 'people', 78, TEAL, WHITE)
-    icon_button('RECENT', 'chevron_down', 26, WHITE, BLUE, size=16)
-    # CLASSIFY (folder chosen) / SET CLASSIFY (not chosen yet).
-    text_button('CLASSIFY', 'CLASSIFY', 55, BLUE, WHITE, 8.5, weight=QFont.Bold, spacing=100)
-    text_button('CLASSIFY_SET', 'SET\nCLASSIFY', 55, AMBER, WHITE, 8.5, weight=QFont.Bold, spacing=100)
+    # Widths match the buttons in player.py (aligned under PREV / PLAY / NEXT), so nothing is stretched.
+    icon_button('EYE', 'eye', 78, WHITE, INK)
+    icon_button('EYE_OFF', 'eye_off', 78, BLUE, WHITE)
+    icon_button('SEQ', 'repeat', 60, WHITE, BLUE)
+    icon_button('RANDOM', 'shuffle', 60, RED, WHITE)
+    icon_button('ONE', 'person', 79, WHITE, TEAL)
+    icon_button('SINGER', 'people', 79, TEAL, WHITE)
+    icon_button('RECENT', 'chevron_down', 29, WHITE, BLUE, size=16)
+    glyph_only('FOLDER', 'folder', 13, WHITE)
     image, p = canvas(30, 30, '#D52C2C', circle=True)
     text(p, 30, 30, '✕', WHITE, 15, QFont.Bold, 100)
     save(image, p, 'EXIT')
