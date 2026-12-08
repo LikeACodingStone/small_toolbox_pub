@@ -4,7 +4,7 @@ These are design mockups, not an implemented Android application.
 
 ## Layout
 
-- Full view: source folder, current track and times, transport, volume, SHOW/HIDE, SEQ/RANDOM, ten genre buttons, latest log, DEL/DEL PRE/RESTORE.
+- Full view: CLASSIFY button, source folder with recent-folders chevron, current track and times, transport, volume, icon toggles (genres/lyrics, SEQ/RANDOM, one song/whole singer), ten genre buttons, latest log, DEL/RESTORE MOVE/RESTORE.
 - Compact view: hides genre controls while retaining playback, deletion, restore and the latest log. It does not resize the Android application window.
 - Blue actions and pale blue genre buttons carry over the desktop palette. Red indicates the selected playback mode. Delete controls use a pale red treatment.
 - All labels and application messages are English.
@@ -27,3 +27,7 @@ Use a foreground media playback service with a media notification for background
 - `android12-ui-overview.png`: full and compact screens side by side.
 - `android12-full.png`, `android12-compact.png`: high-resolution individual screens.
 - `draw_mockups.py`: deterministic Pillow rendering source; no app code.
+- `android12-full.svg`, `android12-compact.svg`, `android12-ui-overview.svg`: vector screens of the current layout: CLASSIFY header button, source card with recent-folders chevron, icon toggles (genres/lyrics, sequence/random, one song/whole singer), coloured genre buttons, lyrics panel, and the smaller DEL / RESTORE MOVE / RESTORE bar.
+- `draw_svg.py`: standard-library generator for the SVG files (`python3 draw_svg.py`).
+- `icons.py`: shared icon paths; `python3 icons.py` regenerates `app/src/main/res/drawable/ic_*.xml`.
+- `newdesign.png`: annotated change request (box 1 = CLASSIFY button, box 2 = source folder card).

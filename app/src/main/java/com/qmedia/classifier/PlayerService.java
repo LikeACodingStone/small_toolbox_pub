@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.*;
 import org.json.*;
 import java.io.File;
+import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -18,9 +19,13 @@ public final class PlayerService extends Service {
     private final Handler main=new Handler(Looper.getMainLooper());
     public interface Listener { void changed(State state); }
     private volatile Listener listener;
+    public static final int RECENT=5;
     public static final class State {
-        public String title="No track selected",folder="Select a music folder",log="Use OPEN to choose a folder",mode="SEQ";
-        public boolean playing,busy,classified; public int position,duration,index,total,volume=50,retained;
+        public String title="No track selected",folder="Tap to choose a music folder",log="Tap SOURCE FOLDER to choose music",mode="SEQ",scope="SINGER",classifyFolder="";
+        public boolean playing,busy,classified,classifySet; public int position,duration,index,total,volume=50,retained,moves;
+        public Lyrics lyrics=Lyrics.NONE;
+        /** Recently opened source folders, newest first: tree URI and readable label. */
+        public List<String> recent=new ArrayList<>(),recentLabels=new ArrayList<>();
     }
     private volatile boolean playbackRequested;
     private volatile State snapshot=new State();
@@ -28,15 +33,14 @@ public final class PlayerService extends Service {
     private final LocalBinder binder=new LocalBinder();
     private Store store; private Documents docs; private MediaPlayer player;
     private MediaSession session; private AudioManager audio; private AudioFocusRequest focus;
-    private File cache; private Track current;
-    private String root="",destination="",mode="SEQ",log="Use OPEN to choose a folder";
+    private File cache; private Track current; private volatile Lyrics lyrics=Lyrics.NONE;
+    private String root="",classifyDir="",mode="SEQ",scope="SINGER",log="Tap SOURCE FOLDER to choose music";
+    private final List<String> recent=new ArrayList<>();
     private int volume=50; private boolean classified,busy,resumeOnFocus;
     private final List<Track> tracks=new ArrayList<>();
     private final List<String> queue=new ArrayList<>(),back=new ArrayList<>(),successors=new ArrayList<>();
-    private final List<History> history=new ArrayList<>();
     private final Set<String> failed=new HashSet<>();
     private final Random random=new Random(System.currentTimeMillis());
-    private static final class History { final Track track; String status="available"; History(Track t){track=t;} }
     private final BroadcastReceiver noisy=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){pauseForEntry();}};
     private final AudioDeviceCallback audioDevices=new AudioDeviceCallback(){
         @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removed){
@@ -57,7 +61,9 @@ public final class PlayerService extends Service {
         File[] stale=getCacheDir().listFiles((dir,name)->name.startsWith("playing-"));
         if(stale!=null)for(File file:stale)file.delete();
         store=new Store(this); docs=new Documents(getContentResolver());
-        mode=store.get("mode","SEQ");volume=Integer.parseInt(store.get("volume","50"));
+        mode=store.get("mode","SEQ");scope=store.get("scope","SINGER");volume=Integer.parseInt(store.get("volume","50"));
+        classifyDir=store.get("classify","");
+        try{JSONArray a=new JSONArray(store.get("recent","[]"));for(int i=0;i<a.length();i++)recent.add(a.getString(i));}catch(Exception ignored){}
         audio=(AudioManager)getSystemService(AUDIO_SERVICE);
         audio.registerAudioDeviceCallback(audioDevices,main);
         focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -82,7 +88,7 @@ public final class PlayerService extends Service {
         worker.scheduleWithFixedDelay(()->{try{publish(false);}catch(Exception ignored){}},0,500,TimeUnit.MILLISECONDS);
         run(()->{
             String saved=store.get("root","");
-            if(!saved.isEmpty()) openInternal(saved,"");
+            if(!saved.isEmpty()) openInternal(saved);
         });
     }
     @Override public IBinder onBind(Intent intent){return binder;}
@@ -93,28 +99,44 @@ public final class PlayerService extends Service {
     public void listen(Listener value){listener=value;if(value!=null)value.changed(snapshot);}
     private void run(Task task){worker.execute(()->{try{task.execute();}catch(Exception e){log="Error: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage());}finally{busy=false;publish(true);}});}
     private Track find(String uri){for(Track t:tracks)if(t.uri.equals(uri))return t;return null;}
-    public void open(String source){run(()->openInternal(source,""));}
-    private void openInternal(String source,String target)throws Exception{
+    public void open(String source){run(()->openInternal(source));}
+    private String classifyId(){return classifyDir.isEmpty()?null:Documents.documentId(docs.root(Uri.parse(classifyDir)));}
+    private void openInternal(String source)throws Exception{
         playbackRequested=false;
         pause(false);
         busy=true;log="Scanning folder...";publish(true);
         Uri sourceFolder=docs.root(Uri.parse(source));
-        List<Track> scanned=docs.scan(sourceFolder);
-        String destinationError=null;
-        if(target.isEmpty()){
-            try{target=docs.siblingClassification(this,Uri.parse(source)).toString();}
-            catch(Exception e){destinationError=e.getMessage();}
-        }
-        release();root=source;destination=target;tracks.clear();tracks.addAll(scanned);history.clear();back.clear();failed.clear();current=null;classified=false;
-        store.set("root",root);store.set("destination:"+root,destination);
+        List<Track> scanned=docs.scan(sourceFolder,classifyId());
+        release();root=source;tracks.clear();tracks.addAll(scanned);back.clear();failed.clear();current=null;classified=false;
+        store.set("root",root);remember(source);
         queue.clear();String saved=store.get("queue:"+root,"");
         if(saved.isEmpty()){for(Track t:tracks)queue.add(t.uri);Collections.shuffle(queue,random);}
         else {JSONArray a=new JSONArray(saved);for(int i=0;i<a.length();i++)if(find(a.getString(i))!=null)queue.add(a.getString(i));}
         Track remembered=find(store.get("current:"+root,""));
         play(remembered!=null?remembered:chooseNext(),true);
-        log="Loaded "+tracks.size()+" tracks";
-        if(destinationError!=null)log+=". Cannot prepare classify folder: "+destinationError;
+        log="Loaded "+tracks.size()+" tracks"+(classifyDir.isEmpty()?". Tap CLASSIFY to choose where genres go":"");
     }
+    /** Keep the five most recent source folders; release grants that drop out of the list. */
+    private void remember(String source){
+        recent.remove(source);recent.add(0,source);
+        while(recent.size()>RECENT){
+            String dropped=recent.remove(recent.size()-1);
+            if(!dropped.equals(classifyDir))try{getContentResolver().releasePersistableUriPermission(Uri.parse(dropped),Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);}catch(Exception ignored){}
+        }
+        store.set("recent",new JSONArray(recent).toString());
+    }
+    public void forgetRecent(String source){run(()->{recent.remove(source);store.set("recent",new JSONArray(recent).toString());log="Removed from recent folders";});}
+    /** The folder that receives genre subfolders and the cache/ deletion lists. */
+    public void setClassify(String tree){run(()->{
+        String id=Documents.documentId(docs.root(Uri.parse(tree)));
+        String rootId=root.isEmpty()?null:Documents.documentId(docs.root(Uri.parse(root)));
+        if(id!=null&&id.equals(rootId)){log="Classify folder must differ from the music folder";return;}
+        String old=classifyDir;classifyDir=tree;store.set("classify",tree);
+        if(!old.isEmpty()&&!old.equals(tree)&&!recent.contains(old))try{getContentResolver().releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);}catch(Exception ignored){}
+        log="Classify folder set";
+        // A classify folder inside the music folder must leave the scan.
+        if(id!=null&&rootId!=null&&id.startsWith(rootId+"/")){openInternal(root);log="Classify folder set; music rescanned";}
+    });}
     private void saveQueue(){store.set("queue:"+root,new JSONArray(queue).toString());}
     private Track chooseNext(){
         if(tracks.isEmpty())return null;
@@ -136,7 +158,7 @@ public final class PlayerService extends Service {
     private void release(){if(player!=null){player.release();player=null;}if(cache!=null){cache.delete();cache=null;}}
     private void play(Track track,boolean navigation)throws Exception{
         if(navigation&&current!=null&&track!=null&&!current.uri.equals(track.uri))back.add(current.uri);
-        release();current=track;classified=false;successors.clear();
+        release();current=track;classified=false;successors.clear();lyrics=Lyrics.NONE;
         if(track==null){log=tracks.isEmpty()?"No tracks available":"No playable tracks";audio.abandonAudioFocusRequest(focus);return;}
         busy=true;log="Loading track...";publish(true);
         try {
@@ -148,9 +170,10 @@ public final class PlayerService extends Service {
             final MediaPlayer loaded=player;
             player.setOnCompletionListener(p->run(()->{if(player==loaded)play(chooseNext(),true);}));
             player.setOnErrorListener((p,what,extra)->{run(()->{if(player==loaded){failed.add(track.uri);play(chooseNext(),true);log="Cannot decode track; skipped";}});return true;});
-            if(history.isEmpty()||!history.get(history.size()-1).track.uri.equals(track.uri))history.add(new History(track));
             queue.remove(track.uri);saveQueue();store.set("current:"+root,track.uri);
             if(playbackRequested)resume();else log="Paused";
+            publish(false);
+            lyrics=Lyrics.load(docs,track,cache);
         }catch(Exception e){
             failed.add(track.uri);release();log="Cannot play: "+track.name;
             worker.execute(()->{try{play(chooseNext(),true);}catch(Exception ignored){}finally{busy=false;publish(true);}});
@@ -167,29 +190,64 @@ public final class PlayerService extends Service {
         else if(!tracks.isEmpty()){int at=-1;for(int i=0;i<tracks.size();i++)if(current!=null&&tracks.get(i).uri.equals(current.uri))at=i;target=tracks.get(at<0?tracks.size()-1:Math.floorMod(at-1,tracks.size()));}
         if(target!=null)play(target,false);else log="No previous track";
     });}
+    public void scope(String value){run(()->{scope=value.equals("ONE")?"ONE":"SINGER";store.set("scope",scope);log=scope.equals("ONE")?"Move: this song only":"Move: all songs by this singer";});}
     public void mode(String value){run(()->{mode=value;store.set("mode",mode);log=mode.equals("SEQ")?"Sequential mode":"Random mode";});}
     public void volume(int delta){run(()->{volume=Math.max(0,Math.min(100,volume+delta));store.set("volume",Integer.toString(volume));if(player!=null)player.setVolume(volume/100f,volume/100f);log="Volume "+volume+"%";});}
-    private void forget(Track track,String status){tracks.removeIf(t->t.uri.equals(track.uri));queue.remove(track.uri);for(History h:history)if(h.track.uri.equals(track.uri))h.status=status;saveQueue();}
+    private void forget(Track track){tracks.removeIf(t->t.uri.equals(track.uri));queue.remove(track.uri);saveQueue();}
     public void classify(String genre){run(()->{
         if(!Arrays.asList(GENRES).contains(genre))return;
         if(current==null||find(current.uri)==null){log=classified?"Track already classified":"Current track unavailable";return;}
-        if(destination.isEmpty()){
-            destination=docs.siblingClassification(this,Uri.parse(root)).toString();
-            store.set("destination:"+root,destination);
-        }
+        if(classifyDir.isEmpty()){log="Tap CLASSIFY to choose the classify folder first";return;}
         busy=true;publish(true);
         int index=tracks.indexOf(current);List<String> order=new ArrayList<>();for(int i=1;i<tracks.size();i++)order.add(tracks.get((index+i)%tracks.size()).uri);
-        // Strategy: classifying a song also moves every other unclassified track by the same singer.
+        // Scope SINGER: also move every other unclassified track by the same singer. Scope ONE: this file only.
         String singer=current.singer();List<Track> sameSinger=new ArrayList<>();
-        if(!singer.isEmpty())for(Track t:tracks)if(!t.uri.equals(current.uri)&&singer.equals(t.singer()))sameSinger.add(t);
-        Uri target=docs.directory(docs.root(Uri.parse(destination)),genre);
-        docs.move(current,target);forget(current,"classified");
+        if(scope.equals("SINGER")&&!singer.isEmpty())for(Track t:tracks)if(!t.uri.equals(current.uri)&&singer.equals(t.singer()))sameSinger.add(t);
+        Uri target=docs.directory(docs.root(Uri.parse(classifyDir)),genre);
+        long batch=System.currentTimeMillis();
+        moveRecorded(current,target,batch,genre);
         int moved=1,errors=0;
-        for(Track t:sameSinger){try{docs.move(t,target);forget(t,"classified");moved++;}catch(Exception e){errors++;}}
+        for(Track t:sameSinger){try{moveRecorded(t,target,batch,genre);moved++;}catch(Exception e){errors++;}}
+        store.pruneMoves(root);
         order.removeIf(u->find(u)==null);
         successors.clear();successors.addAll(order);classified=true;
         log="Moved "+(moved>1?moved+" tracks by "+current.name.substring(0,current.name.indexOf(" - ")).trim():"1 track")+" to "+genre+(errors>0?" ("+errors+" failed)":"")+" · Still "+(player!=null&&player.isPlaying()?"playing":"paused");
     });}
+    private void moveRecorded(Track track,Uri target,long batch,String genre)throws Exception{
+        Uri moved=docs.move(track,target);
+        forget(track);
+        try{store.addMove(root,batch,genre,track,new Track(moved.toString(),target.toString(),docs.name(moved)));}catch(Exception ignored){/* the move stands; it just cannot be undone */}
+    }
+    /** RESTORE MOVE: return the files of the latest genre tap (one song or a whole singer) to where they came from. */
+    public void restoreMove(){run(()->{
+        List<Store.Moved> batch=store.lastMoves(root);if(batch.isEmpty()){log="Nothing to move back";return;}
+        busy=true;publish(true);
+        int back=0,errors=0;String genre=batch.get(0).genre;
+        for(Store.Moved m:batch){
+            try{
+                Uri result=docs.move(new Track(m.stored.uri,m.stored.parent,m.original.name),Uri.parse(m.original.parent));
+                store.removeMove(m.id);
+                Track restored=new Track(result.toString(),m.original.parent,docs.name(result));
+                boolean playing=current!=null&&current.uri.equals(m.original.uri);
+                if(find(restored.uri)==null){tracks.add(restored);if(!playing)queue.add(restored.uri);}
+                if(playing){current=restored;classified=false;successors.clear();store.set("current:"+root,restored.uri);}
+                back++;
+            }catch(Exception e){errors++;}
+        }
+        tracks.sort(Comparator.comparing(t->t.name.toLowerCase(Locale.ROOT)));saveQueue();
+        log="Moved back "+back+(back==1?" track":" tracks")+" from "+genre+(errors>0?" ("+errors+" failed; tap again to retry)":"");
+    });}
+    /** Append the deleted file name to classify/cache/YYYY-MM.txt. */
+    private String recordDeletion(Track track){
+        if(classifyDir.isEmpty())return " (no classify folder: deletion not listed)";
+        try{
+            Uri folder=docs.directory(docs.root(Uri.parse(classifyDir)),"cache");
+            Date now=new Date();
+            docs.appendLine(folder,new SimpleDateFormat("yyyy-MM",Locale.US).format(now)+".txt",
+                new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).format(now)+"\t"+track.name);
+            return "";
+        }catch(Exception e){return " (deletion list not updated: "+e.getMessage()+")";}
+    }
     private void deleteTrack(Track track)throws Exception{
         // Prune before moving: a cleanup failure never leaves an unrecorded new deletion.
         List<Store.Deleted> retained=store.trash(root);
@@ -198,20 +256,14 @@ public final class PlayerService extends Service {
         Uri moved=docs.move(track,trash);
         Track stored=new Track(moved.toString(),trash.toString(),docs.name(moved));
         try{store.addTrash(root,track,stored);}catch(Exception e){docs.move(stored,Uri.parse(track.parent));throw e;}
-        forget(track,"deleted");
+        forget(track);
     }
     public void deleteCurrent(){run(()->{
         if(current==null||find(current.uri)==null){log=classified?"Already classified; cannot delete":"Current track unavailable";return;}
         Track old=current;int at=tracks.indexOf(old);deleteTrack(old);
+        String note=recordDeletion(old);
         Track next=mode.equals("RANDOM")?chooseNext():(tracks.isEmpty()?null:tracks.get(at%tracks.size()));
-        play(next,true);log="Deleted";
-    });}
-    public void deletePrevious(){run(()->{
-        if(current==null||history.size()<2){log="Previous track unavailable";return;}
-        History h=history.get(history.size()-2);
-        if(h.status.equals("classified")){log="Already classified; cannot delete";return;}
-        if(!h.status.equals("available")||find(h.track.uri)==null||(current!=null&&h.track.uri.equals(current.uri))){log="Previous track unavailable";return;}
-        deleteTrack(h.track);log="Previous track deleted";
+        play(next,true);log="Deleted: "+old.name+note;
     });}
     public void restore(){run(()->{
         List<Store.Deleted> list=store.trash(root);if(list.isEmpty()){log="Nothing to restore";return;}
@@ -233,8 +285,11 @@ public final class PlayerService extends Service {
         return b.build();
     }
     private void publish(boolean notification){
-        State s=new State();s.title=current==null?"No track selected":current.name;s.mode=mode;s.log=log;s.volume=volume;s.total=tracks.size();s.busy=busy;s.classified=classified;
-        s.folder=root.isEmpty()?"Select a music folder":Uri.decode(DocumentsContractCompat.id(root));
+        State s=new State();s.title=current==null?"No track selected":current.name;s.mode=mode;s.scope=scope;s.log=log;s.volume=volume;s.total=tracks.size();s.busy=busy;s.classified=classified;
+        s.folder=root.isEmpty()?"Tap to choose a music folder":label(root);s.lyrics=lyrics;
+        s.classifySet=!classifyDir.isEmpty();s.classifyFolder=s.classifySet?label(classifyDir):"";
+        for(String r:new ArrayList<>(recent)){s.recent.add(r);s.recentLabels.add(label(r));}
+        s.moves=store.moveBatches(root);
         if(current!=null)for(int i=0;i<tracks.size();i++)if(tracks.get(i).uri.equals(current.uri))s.index=i+1;
         if(player!=null){try{s.playing=player.isPlaying();s.position=player.getCurrentPosition();s.duration=player.getDuration();}catch(IllegalStateException ignored){}}
         try{s.retained=store.trash(root).size();}catch(Exception ignored){}
@@ -244,6 +299,11 @@ public final class PlayerService extends Service {
         if(notification){session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,s.title).putLong(MediaMetadata.METADATA_KEY_DURATION,s.duration).build());getSystemService(NotificationManager.class).notify(1,notification(s.playing));}
         main.post(()->{Listener l=listener;if(l!=null)l.changed(s);});
     }
-    private static final class DocumentsContractCompat {static String id(String uri){try{return android.provider.DocumentsContract.getTreeDocumentId(Uri.parse(uri));}catch(Exception e){return uri;}}}
+    /** "primary:Music/Unsorted" → "Music/Unsorted"; SD cards keep their volume id. */
+    static String label(String uri){
+        String id;try{id=android.provider.DocumentsContract.getTreeDocumentId(Uri.parse(uri));}catch(Exception e){return uri;}
+        id=Uri.decode(id);
+        return id.startsWith("primary:")?(id.length()>8?id.substring(8):"Internal storage"):id;
+    }
     @Override public void onDestroy(){listener=null;unregisterReceiver(noisy);audio.unregisterAudioDeviceCallback(audioDevices);worker.execute(()->{release();audio.abandonAudioFocusRequest(focus);session.release();store.close();});worker.shutdown();super.onDestroy();}
 }

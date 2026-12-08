@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="412" height="940" viewBox="0 0 412 940" font-family="Roboto, 'Noto Sans', 'Noto Sans CJK SC', 'DejaVu Sans', Arial, sans-serif">
+<defs><filter id="lift" x="-10%" y="-10%" width="120%" height="140%"><feDropShadow dx="0" dy="1" stdDeviation="0.8" flood-color="#182D42" flood-opacity="0.10"/></filter><filter id="card" x="-5%" y="-5%" width="110%" height="120%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#182D42" flood-opacity="0.06"/></filter><filter id="pop" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#182D42" flood-opacity="0.22"/></filter><linearGradient id="fadeTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><linearGradient id="fadeBottom" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
+<rect x="0.0" y="0.0" width="412.0" height="940.0" rx="0" fill="#F2F6FA"/>
+<text x="20.0" y="17.2" font-size="12" font-weight="700" fill="#182D42" text-anchor="start">9:41</text>
+<g fill="#182D42"><path d="M342 18 L352 8 L352 18 Z"/><path d="M360 11 a10 10 0 0 1 14 0 l-7 7 z"/><rect x="380" y="8" width="16" height="10" rx="2" fill="none" stroke="#182D42" stroke-width="1.4"/><rect x="382" y="10" width="11" height="6" rx="1"/><rect x="396.5" y="11" width="1.6" height="4" rx="0.8"/></g>
+<text x="66.0" y="68.4" font-size="24" font-weight="700" letter-spacing="-0.2" fill="#182D42" text-anchor="end">Ring</text>
+<text x="66.0" y="68.4" font-size="24" font-weight="700" letter-spacing="-0.2" fill="#007FAD" text-anchor="start">Player</text>
+<rect x="265.0" y="36.0" width="132.0" height="48.0" rx="14" fill="#007FAD" filter="url(#lift)"/>
+<g transform="translate(282.0 51.0) scale(0.750)" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3,7 a2,2 0 0,1 2,-2 H9 L11,7 H19 a2,2 0 0,1 2,2 V17 a2,2 0 0,1 -2,2 H5 a2,2 0 0,1 -2,-2 Z"/></g>
+<text x="307.0" y="64.5" font-size="13" font-weight="600" letter-spacing="1.0" fill="#FFFFFF" text-anchor="start">CLASSIFY</text>
+<rect x="12.0" y="96.0" width="388.0" height="64.0" rx="14" fill="#FFFFFF" filter="url(#card)"/>
+<text x="28.0" y="120.5" font-size="10" font-weight="600" letter-spacing="1.2" fill="#62758A" text-anchor="start">SOURCE FOLDER · TAP TO OPEN</text>
+<text x="28.0" y="143.2" font-size="15" font-weight="700" fill="#182D42" text-anchor="start">Music/Unsorted</text>
+<rect x="343" y="112" width="1" height="32" fill="#DCE5EE"/>
+<g transform="translate(360.0 116.0) scale(1.000)" fill="none" stroke="#007FAD" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6,9 L12,15 L18,9"/></g>
+<rect x="12.0" y="172.0" width="388.0" height="189.0" rx="14" fill="#FFFFFF" filter="url(#card)"/>
+<rect x="28.0" y="193.0" width="2.4" height="6.0" rx="1" fill="#007FAD"/>
+<rect x="32.0" y="189.0" width="2.4" height="10.0" rx="1" fill="#007FAD"/>
+<rect x="36.0" y="195.0" width="2.4" height="4.0" rx="1" fill="#007FAD"/>
+<text x="44.0" y="197.5" font-size="10" font-weight="600" letter-spacing="1.2" fill="#007FAD" text-anchor="start">NOW PLAYING</text>
+<text x="384.0" y="198.2" font-size="12" font-weight="400" fill="#62758A" text-anchor="end">37 / 500</text>
+<text x="28.0" y="233.7" font-size="19" font-weight="700" letter-spacing="-0.2" fill="#182D42" text-anchor="start">The Northbound - Midnight Drive</text>
+<text x="28.0" y="273.9" font-size="14" font-weight="700" fill="#182D42" text-anchor="start">01:48</text>
+<text x="384.0" y="273.9" font-size="14" font-weight="400" fill="#62758A" text-anchor="end">03:40</text>
+<rect x="31.0" y="294.0" width="112.7" height="50.0" rx="14" fill="#F2F6FA" filter="url(#lift)"/>
+<text x="87.6" y="323.6" font-size="13" font-weight="600" letter-spacing="0.6" fill="#007FAD" text-anchor="middle">PREV</text>
+<rect x="149.7" y="294.0" width="112.7" height="50.0" rx="14" fill="#007FAD" filter="url(#lift)"/>
+<text x="206.3" y="323.9" font-size="14" font-weight="700" letter-spacing="0.6" fill="#FFFFFF" text-anchor="middle">PAUSE</text>
+<rect x="268.3" y="294.0" width="112.7" height="50.0" rx="14" fill="#F2F6FA" filter="url(#lift)"/>
+<text x="325.0" y="323.6" font-size="13" font-weight="600" letter-spacing="0.6" fill="#007FAD" text-anchor="middle">NEXT</text>
+<rect x="15.0" y="374.0" width="123.3" height="50.0" rx="14" fill="#FFFFFF" filter="url(#lift)"/>
+<text x="77.0" y="403.6" font-size="13" font-weight="600" letter-spacing="0.6" fill="#182D42" text-anchor="middle">VOL −</text>
+<text x="206.0" y="403.9" font-size="14" font-weight="700" fill="#62758A" text-anchor="middle">60%</text>
+<rect x="273.7" y="374.0" width="123.3" height="50.0" rx="14" fill="#FFFFFF" filter="url(#lift)"/>
+<text x="335.6" y="403.6" font-size="13" font-weight="600" letter-spacing="0.6" fill="#182D42" text-anchor="middle">VOL +</text>
+<rect x="15.0" y="436.0" width="123.3" height="50.0" rx="14" fill="#FFFFFF" filter="url(#lift)"/>
+<g transform="translate(64.7 449.0) scale(1.000)" fill="none" stroke="#182D42" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2,12 C5,6.5 19,6.5 22,12 C19,17.5 5,17.5 2,12 Z"/><path d="M9,12 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"/></g>
+<rect x="144.3" y="436.0" width="123.3" height="50.0" rx="14" fill="#FFFFFF" filter="url(#lift)"/>
+<g transform="translate(194.0 449.0) scale(1.000)" fill="none" stroke="#007FAD" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17,2 L21,6 L17,10"/><path d="M3,11 V9 a3,3 0 0,1 3,-3 H21"/><path d="M7,22 L3,18 L7,14"/><path d="M21,13 V15 a3,3 0 0,1 -3,3 H3"/></g>
+<rect x="273.7" y="436.0" width="123.3" height="50.0" rx="14" fill="#0F8C7E" filter="url(#lift)"/>
+<g transform="translate(323.3 449.0) scale(1.000)" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5,7 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"/><path d="M1,21 a7,7 0 0,1 14,0"/><path d="M16,4 a3,3 0 0,1 0,6"/><path d="M18,14 a6,6 0 0,1 5,7"/></g>
+<text x="12.0" y="512.5" font-size="10" font-weight="600" letter-spacing="1.2" fill="#62758A" text-anchor="start">MOVE TO GENRE</text>
+<text x="400.0" y="512.5" font-size="10" font-weight="600" letter-spacing="1.2" fill="#007FAD" text-anchor="end">PLAYBACK CONTINUES</text>
+<rect x="15.0" y="526.0" width="188.0" height="46.0" rx="14" fill="#ECEFF3" filter="url(#lift)"/>
+<text x="109.2" y="554.2" font-size="15" font-weight="700" letter-spacing="0.3" fill="#546474" text-anchor="middle">other</text>
+<rect x="209.0" y="526.0" width="188.0" height="46.0" rx="14" fill="#FCE6EE" filter="url(#lift)"/>
+<text x="303.1" y="554.2" font-size="15" font-weight="700" letter-spacing="0.3" fill="#D63A73" text-anchor="middle">rockPOP</text>
+<rect x="15.0" y="578.0" width="188.0" height="46.0" rx="14" fill="#E2EBFB" filter="url(#lift)"/>
+<text x="109.2" y="606.2" font-size="15" font-weight="700" letter-spacing="0.3" fill="#2563C9" text-anchor="middle">blues</text>
+<rect x="209.0" y="578.0" width="188.0" height="46.0" rx="14" fill="#FAEFD9" filter="url(#lift)"/>
+<text x="303.1" y="606.2" font-size="15" font-weight="700" letter-spacing="0.3" fill="#A86A12" text-anchor="middle">country</text>
+<rect x="15.0" y="630.0" width="188.0" height="46.0" rx="14" fill="#FBE6DF" filter="url(#lift)"/>
+<text x="109.2" y="658.2" font-size="15" font-weight="700" letter-spacing="0.3" fill="#C8411E" text-anchor="middle">chinese</text>
+<rect x="209.0" y="630.0" width="188.0" height="46.0" rx="14" fill="#EEE6FC" filter="url(#lift)"/>
+<text x="303.1" y="658.2" font-size="15" font-weight="700" letter-spacing="0.3" fill="#7B3FE4" text-anchor="middle">punk</text>
+<rect x="15.0" y="682.0" width="188.0" height="46.0" rx="14" fill="#F8E1E3" filter="url(#lift)"/>
+<text x="109.2" y="710.2" font-size="15" font-weight="700" letter-spacing="0.3" fill="#A3202B" text-anchor="middle">hardrock</text>
+<rect x="209.0" y="682.0" width="188.0" height="46.0" rx="14" fill="#DDF3EF" filter="url(#lift)"/>
+<text x="303.1" y="710.2" font-size="15" font-weight="700" letter-spacing="0.3" fill="#0F8C7E" text-anchor="middle">jPop</text>
+<rect x="15.0" y="734.0" width="188.0" height="46.0" rx="14" fill="#E7E6F8" filter="url(#lift)"/>
+<text x="109.2" y="762.2" font-size="15" font-weight="700" letter-spacing="0.3" fill="#4F46B8" text-anchor="middle">solo</text>
+<rect x="209.0" y="734.0" width="188.0" height="46.0" rx="14" fill="#DDE2E8" filter="url(#lift)"/>
+<text x="303.1" y="762.2" font-size="15" font-weight="700" letter-spacing="0.3" fill="#2F3B48" text-anchor="middle">metal</text>
+<rect x="12.0" y="822.0" width="388.0" height="36.0" rx="14" fill="#E2F2E9"/>
+<circle cx="30" cy="840.0" r="7" fill="#276648"/><path d="M26.5 840 l2.5 2.5 l4.5 -5" fill="none" stroke="#E2F2E9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44.0" y="844.2" font-size="12" font-weight="400" fill="#276648" text-anchor="start">Moved 3 tracks by The Northbound to metal · Still playing</text>
+<rect x="15.0" y="865.0" width="123.3" height="40.0" rx="14" fill="#FCE8E9" filter="url(#lift)"/>
+<text x="77.0" y="889.2" font-size="12" font-weight="600" letter-spacing="0.6" fill="#AC3540" text-anchor="middle">DEL</text>
+<rect x="144.3" y="865.0" width="123.3" height="40.0" rx="14" fill="#EEE6FC" filter="url(#lift)"/>
+<text x="206.2" y="889.2" font-size="12" font-weight="600" letter-spacing="0.4" fill="#6B36C9" text-anchor="middle">RESTORE MOVE</text>
+<rect x="273.7" y="865.0" width="123.3" height="40.0" rx="14" fill="#DDF3EF" filter="url(#lift)"/>
+<text x="335.6" y="889.2" font-size="12" font-weight="600" letter-spacing="0.6" fill="#0F8C7E" text-anchor="middle">RESTORE (3)</text>
+<rect x="152.0" y="928.0" width="108.0" height="4.0" rx="2" fill="#182D42"/>
+</svg>
