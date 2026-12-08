@@ -1,4 +1,5 @@
 ﻿import logging
+import re
 import sys
 import traceback
 from pathlib import Path
@@ -160,6 +161,14 @@ QLabel#StatusLabel {
 """
 
 
+DESIGN_WIDTH, DESIGN_HEIGHT = 1500, 950
+
+
+def scaled_qss(scale: float) -> str:
+    """Return APP_QSS with every pixel size multiplied by scale."""
+    return re.sub(r"(\d+)px", lambda m: f"{max(1, round(int(m.group(1)) * scale))}px", APP_QSS)
+
+
 class PathRow(QWidget):
     def __init__(self, label: str, allow_browse: bool = True):
         super().__init__()
@@ -188,7 +197,9 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Audio Filter Tools")
-        self.resize(1500, 950)
+        self.setMinimumSize(640, 560)
+        self.ui_scale = 1.0
+        self.apply_screen_size()
 
         self.a_storage: Optional[BaseStorage] = None
         self.b_storage: Optional[BaseStorage] = None
@@ -225,7 +236,7 @@ class MainWindow(QMainWindow):
 
         self.log_view = QTextEdit()
         self.log_view.setReadOnly(True)
-        self.log_view.setMaximumHeight(110)
+        self.log_view.setMaximumHeight(110)  # rescaled in apply_scale
         main_layout.addWidget(self.log_view)
 
     def _build_sync_tab(self) -> QWidget:
@@ -320,14 +331,33 @@ class MainWindow(QMainWindow):
         splitter.setSizes([330, 620])
         return page
 
+    def apply_scale(self) -> None:
+        """Scale fonts, paddings and the log height to the current window size."""
+        if not hasattr(self, "log_view"):
+            return  # window is still being built
+        scale = min(self.width() / DESIGN_WIDTH, self.height() / DESIGN_HEIGHT)
+        scale = max(0.5, min(1.3, scale))
+        if abs(scale - self.ui_scale) < 0.03:
+            return
+        self.ui_scale = scale
+        QApplication.instance().setStyleSheet(scaled_qss(scale))
+        self.log_view.setMaximumHeight(max(60, round(110 * scale)))
+        for table in self.findChildren(QTableWidget):
+            self.configure_table(table)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.apply_scale()
+
     def apply_screen_size(self) -> None:
         screen = QApplication.primaryScreen()
         if not screen:
-            self.resize(1500, 950)
+            self.resize(DESIGN_WIDTH, DESIGN_HEIGHT)
             return
         rect = screen.availableGeometry()
-        width = max(1200, int(rect.width() * 0.86))
-        height = max(780, int(rect.height() * 0.86))
+        # Fit inside the available desktop instead of forcing a fixed large size.
+        width = int(rect.width() * 0.86)
+        height = int(rect.height() * 0.86)
         self.resize(min(width, rect.width()), min(height, rect.height()))
         self.move(
             rect.x() + max(0, (rect.width() - self.width()) // 2),
@@ -335,13 +365,15 @@ class MainWindow(QMainWindow):
         )
 
     def configure_table(self, table: QTableWidget) -> None:
-        table.setMinimumHeight(260)
-        table.verticalHeader().setDefaultSectionSize(42)
-        table.verticalHeader().setMinimumSectionSize(38)
-        table.horizontalHeader().setMinimumSectionSize(120)
-        table.horizontalHeader().setDefaultSectionSize(190)
-        table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
-        table.horizontalHeader().setStretchLastSection(False)
+        scale = getattr(self, "ui_scale", 1.0)
+        table.setMinimumHeight(round(100 * scale))
+        table.verticalHeader().setDefaultSectionSize(round(42 * scale))
+        table.verticalHeader().setMinimumSectionSize(round(38 * scale))
+        table.horizontalHeader().setMinimumSectionSize(round(60 * scale))
+        # Columns share the table width, so all of them stay visible at any window size.
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        table.setWordWrap(False)
+        table.setTextElideMode(Qt.ElideMiddle)
         table.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
         table.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
     def scan_diff(self) -> None:
@@ -349,6 +381,9 @@ class MainWindow(QMainWindow):
             a_uri = self.path_a.text()
             b_uri = self.path_b.text()
             LOGGER.info("Scan Differences clicked: A=%s, B=%s", a_uri, b_uri)
+            # Forget the previous scan so a failed scan cannot leave stale lists behind.
+            self.a_storage = self.b_storage = None
+            self.a_only, self.b_only = [], []
             self.diff_table.setRowCount(0)
 
             self.set_status(f"Scanning Folder A: {a_uri}")
@@ -361,9 +396,7 @@ class MainWindow(QMainWindow):
 
             self.set_status("Comparing song keys...")
             self.a_only, self.b_only = diff_records(a_records, b_records)
-            for side, records in [("A only", self.a_only), ("B only", self.b_only)]:
-                for record in records:
-                    self._append_diff_row(side, record)
+            self.refresh_diff_table()
             self.set_status(f"Scan complete: {len(self.a_only)} A-only, {len(self.b_only)} B-only")
         except Exception as exc:
             self.show_error("Scan failed", exc)
@@ -375,29 +408,69 @@ class MainWindow(QMainWindow):
         for col, value in enumerate(values):
             self.diff_table.setItem(row, col, QTableWidgetItem(value))
 
+    def refresh_diff_table(self) -> None:
+        self.diff_table.setRowCount(0)
+        for side, records in [("A only", self.a_only), ("B only", self.b_only)]:
+            for record in records:
+                self._append_diff_row(side, record)
+
     def run_sync_action(self) -> None:
         if not self.a_storage or not self.b_storage:
             QMessageBox.warning(self, "No scan", "Scan folders first.")
             return
+        if self.sync_a_to_b.isChecked():
+            side, records, prompt = "a", self.a_only, f"Sync {len(self.a_only)} A-only files to B?"
+            run = lambda: sync_records(self.a_only, self.a_storage, self.b_storage, self.set_status)
+            verb = "Copied A -> B:"
+        elif self.sync_b_to_a.isChecked():
+            side, records, prompt = "b", self.b_only, f"Sync {len(self.b_only)} B-only files to A?"
+            run = lambda: sync_records(self.b_only, self.b_storage, self.a_storage, self.set_status)
+            verb = "Copied B -> A:"
+        elif self.delete_a.isChecked():
+            side, records, prompt = "a", self.a_only, f"Delete {len(self.a_only)} A-only files? This cannot be undone."
+            run = lambda: delete_records(self.a_only, self.a_storage, self.set_status)
+            verb = "Deleted from A:"
+        else:
+            side, records, prompt = "b", self.b_only, f"Delete {len(self.b_only)} B-only files? This cannot be undone."
+            run = lambda: delete_records(self.b_only, self.b_storage, self.set_status)
+            verb = "Deleted from B:"
+        if not records:
+            QMessageBox.information(self, "Nothing to do", "There are no files for this action. Scan again if needed.")
+            return
+        if not self.confirm(prompt):
+            return
         try:
-            if self.sync_a_to_b.isChecked():
-                if self.confirm(f"Sync {len(self.a_only)} A-only files to B?"):
-                    count = sync_records(self.a_only, self.a_storage, self.b_storage)
-                    self.set_status(f"Synced {count} files from A to B")
-            elif self.sync_b_to_a.isChecked():
-                if self.confirm(f"Sync {len(self.b_only)} B-only files to A?"):
-                    count = sync_records(self.b_only, self.b_storage, self.a_storage)
-                    self.set_status(f"Synced {count} files from B to A")
-            elif self.delete_a.isChecked():
-                if self.confirm(f"Delete {len(self.a_only)} A-only files? This cannot be undone."):
-                    count = delete_records(self.a_only, self.a_storage)
-                    self.set_status(f"Deleted {count} files from A")
-            elif self.delete_b.isChecked():
-                if self.confirm(f"Delete {len(self.b_only)} B-only files? This cannot be undone."):
-                    count = delete_records(self.b_only, self.b_storage)
-                    self.set_status(f"Deleted {count} files from B")
+            result = run()
         except Exception as exc:
             self.show_error("Action failed", exc)
+            return
+
+        # Finished files leave the list, so running the action again only retries the failures.
+        done_paths = {record.path for record in result.done}
+        if side == "a":
+            self.a_only = [record for record in self.a_only if record.path not in done_paths]
+        else:
+            self.b_only = [record for record in self.b_only if record.path not in done_paths]
+        self.refresh_diff_table()
+
+        summary = result.summary(verb.split()[0])
+        self.set_status(f"{verb} {summary}")
+        if result.failed:
+            self.show_failures("Some files failed", summary, result.failed)
+
+    def show_failures(self, title: str, summary: str, failures) -> None:
+        shown = failures[:15]
+        lines = [f"- {record.relative_path}\n    {error}" for record, error in shown]
+        if len(failures) > len(shown):
+            lines.append(f"... and {len(failures) - len(shown)} more")
+        self.log_view.append(f"ERROR: {summary}")
+        QMessageBox.warning(
+            self,
+            title,
+            f"{summary}.\n\nFailed files are still listed; run the action again to retry them.\n\n"
+            + "\n".join(lines)
+            + "\n\nSee logs/debug.log for details.",
+        )
 
     def refresh_merge_target_options(self) -> None:
         if not hasattr(self, "merge_target_combo"):
@@ -483,12 +556,14 @@ class MainWindow(QMainWindow):
             def on_merge_progress(action: str, record) -> None:
                 if action == "merged":
                     self.append_merge_log(f"MERGED | {record.root_uri} | {record.relative_path}")
+                elif action == "failed":
+                    self.append_merge_log(f"FAILED | {record.root_uri} | {record.relative_path}")
                 else:
                     self.append_merge_log(f"SKIPPED duplicate | {record.root_uri} | {record.relative_path}")
 
             self.append_merge_log("Merging songs...")
             self.set_status("Merging songs...")
-            copied, skipped = merge_records(
+            copied, skipped, failed = merge_records(
                 all_source_records,
                 self.merge_storages,
                 target_storage,
@@ -497,8 +572,11 @@ class MainWindow(QMainWindow):
             )
 
             self.merge_records = all_source_records
-            self.append_merge_log(f"Done: {copied} merged, {len(skipped)} skipped duplicates.")
-            self.set_status(f"Merge complete: {copied} merged, {len(skipped)} skipped duplicates")
+            summary = f"{copied} merged, {len(skipped)} skipped duplicates, {len(failed)} failed"
+            self.append_merge_log(f"Done: {summary}.")
+            self.set_status(f"Merge complete: {summary}")
+            if failed:
+                self.show_failures("Some files failed", f"Merge: {summary}", failed)
         except Exception as exc:
             self.show_error("Merge failed", exc)
 

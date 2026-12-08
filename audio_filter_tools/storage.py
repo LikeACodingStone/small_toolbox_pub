@@ -4,6 +4,7 @@ import posixpath
 import shlex
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path, PurePosixPath
 from typing import Iterable, List, Optional, Tuple
@@ -13,10 +14,66 @@ from .config import SUPPORTED_EXTENSIONS
 LOGGER = logging.getLogger(__name__)
 ADB_COMMAND_TIMEOUT_SECONDS = 120
 ADB_STATE_TIMEOUT_SECONDS = 15
+# Windows tools (adb.exe included) fail on paths of 260+ characters (MAX_PATH).
+WINDOWS_SAFE_PATH_LENGTH = 240
+IS_WINDOWS = os.name == "nt"
+_LONG_PREFIX = "\\\\?\\"
+_LONG_UNC_PREFIX = "\\\\?\\UNC\\"
 
 
 class StorageError(RuntimeError):
     pass
+
+
+def _is_long(path) -> bool:
+    return IS_WINDOWS and len(os.path.abspath(str(path))) >= WINDOWS_SAFE_PATH_LENGTH
+
+
+def _long_form(path) -> str:
+    """Windows extended-length form (\\\\?\\ or \\\\?\\UNC\\) of a path."""
+    path = os.path.abspath(str(path))
+    if path.startswith(_LONG_PREFIX):
+        return path
+    if path.startswith("\\\\"):
+        return _LONG_UNC_PREFIX + path[2:]
+    return _LONG_PREFIX + path
+
+
+def fs_call(func, *paths, **kwargs):
+    """Run a file-system call with plain paths, as Windows Explorer would.
+
+    Plain paths are always tried first: writes to the Samba share through the
+    \\\\?\\UNC\\ form were refused with "Access is denied". Only when the call
+    fails and a path is longer than MAX_PATH is it retried in the extended-length
+    form (plain long paths work only when Windows long paths are enabled).
+    """
+    try:
+        return func(*paths, **kwargs)
+    except OSError:
+        if not any(_is_long(p) for p in paths):
+            raise
+    LOGGER.debug("Retrying %s with extended-length paths: %s", getattr(func, "__name__", func), paths)
+    return func(*(_long_form(p) if _is_long(p) else p for p in paths), **kwargs)
+
+
+def needs_staging(path: str) -> bool:
+    """True when an external tool such as adb.exe cannot open this path directly."""
+    return _is_long(path)
+
+
+def copy_local_file(source: str, target: str) -> None:
+    """Copy through a .part file so a failed copy never leaves a truncated song behind."""
+    fs_call(os.makedirs, os.path.dirname(os.path.abspath(target)), exist_ok=True)
+    partial = target + ".part"
+    try:
+        fs_call(shutil.copyfile, source, partial)
+        fs_call(os.replace, partial, target)
+    except BaseException:
+        try:
+            fs_call(os.remove, partial)
+        except OSError:
+            pass
+        raise
 
 
 class BaseStorage:
@@ -40,6 +97,9 @@ class BaseStorage:
     def make_parent(self, relative_path: str) -> None:
         raise NotImplementedError
 
+    def check_writable(self) -> None:
+        """Raise StorageError when files cannot be written here."""
+
     def absolute_for_relative(self, relative_path: str) -> str:
         raise NotImplementedError
 
@@ -61,7 +121,11 @@ class LocalStorage(BaseStorage):
         LOGGER.info("Scanning local folder: %s", self.root)
         files = []
         visited = 0
-        for dirpath, _, filenames in os.walk(self.root):
+
+        def on_walk_error(exc: OSError) -> None:
+            LOGGER.warning("Cannot read folder, skipped: %s", exc)
+
+        for dirpath, _, filenames in os.walk(self.root, onerror=on_walk_error):
             visited += len(filenames)
             for file_name in filenames:
                 if Path(file_name).suffix.casefold() in SUPPORTED_EXTENSIONS:
@@ -80,33 +144,55 @@ class LocalStorage(BaseStorage):
 
     def remove_file(self, path: str) -> None:
         LOGGER.info("Deleting local file: %s", path)
-        Path(path).unlink()
+        fs_call(os.remove, path)
 
     def rename_file(self, path: str, new_relative_path: str) -> str:
-        target_path = Path(self.absolute_for_relative(new_relative_path))
-        if target_path.exists():
+        target_path = self.absolute_for_relative(new_relative_path)
+        if os.path.exists(target_path) or (_is_long(target_path) and os.path.exists(_long_form(target_path))):
             raise StorageError(f"Rename target already exists: {target_path}")
-        target_path.parent.mkdir(parents=True, exist_ok=True)
+        self.make_parent(new_relative_path)
         LOGGER.info("Renaming local file %s -> %s", path, target_path)
-        Path(path).rename(target_path)
-        return str(target_path)
+        fs_call(os.rename, path, target_path)
+        return target_path
 
     def copy_file_to(self, source_path: str, target_storage: BaseStorage, relative_path: str) -> None:
         if isinstance(target_storage, LocalStorage):
-            target_path = Path(target_storage.absolute_for_relative(relative_path))
-            target_path.parent.mkdir(parents=True, exist_ok=True)
+            target_path = target_storage.absolute_for_relative(relative_path)
             LOGGER.info("Copying local file %s -> %s", source_path, target_path)
-            shutil.copy2(source_path, target_path)
+            copy_local_file(source_path, target_path)
             return
         if isinstance(target_storage, AdbStorage):
             target_storage.make_parent(relative_path)
             LOGGER.info("Pushing local file %s -> %s", source_path, target_storage.absolute_for_relative(relative_path))
-            target_storage.push_file(source_path, relative_path)
+            if not needs_staging(source_path):
+                target_storage.push_file(source_path, relative_path)
+                return
+            # adb.exe cannot read paths longer than MAX_PATH: push a short temp copy instead.
+            with tempfile.TemporaryDirectory(prefix="aft_") as temp_dir:
+                temp_file = os.path.join(temp_dir, "transfer" + Path(source_path).suffix)
+                fs_call(shutil.copyfile, source_path, temp_file)
+                target_storage.push_file(temp_file, relative_path)
             return
         raise StorageError(f"Unsupported target storage: {target_storage.kind}")
 
     def make_parent(self, relative_path: str) -> None:
-        Path(self.absolute_for_relative(relative_path)).parent.mkdir(parents=True, exist_ok=True)
+        parent = os.path.dirname(self.absolute_for_relative(relative_path))
+        fs_call(os.makedirs, parent, exist_ok=True)
+
+    def check_writable(self) -> None:
+        probe = self.root / f".aft_write_test_{os.getpid()}.tmp"
+        try:
+            with open(probe, "wb") as handle:
+                handle.write(b"ok")
+            os.remove(probe)
+        except OSError as exc:
+            LOGGER.error("Write test failed in %s: %s", self.root, exc)
+            raise StorageError(
+                f"Cannot write to {self.root}: {exc}\n\n"
+                "Nothing was copied. The folder or network share is read-only for this "
+                "Windows user. Check that you can create a file there in Explorer; for a "
+                "Samba share, reconnect the drive with an account that has write access."
+            ) from exc
 
     def absolute_for_relative(self, relative_path: str) -> str:
         return str(self.root / Path(relative_path))
@@ -187,7 +273,9 @@ class AdbStorage(BaseStorage):
 
     def remove_file(self, path: str) -> None:
         LOGGER.info("Deleting ADB file: %s", path)
-        self._run("shell", "rm", "-f", path)
+        # adb joins shell arguments with spaces, so every path must be quoted.
+        # Without -f, rm reports a missing file instead of failing silently.
+        self._run("shell", f"rm {shlex.quote(path)}")
 
     def rename_file(self, path: str, new_relative_path: str) -> str:
         target_path = self.absolute_for_relative(new_relative_path)
@@ -197,26 +285,41 @@ class AdbStorage(BaseStorage):
             raise StorageError(f"Rename target already exists: {target_path}")
         self.make_parent(new_relative_path)
         LOGGER.info("Renaming ADB file %s -> %s", path, target_path)
-        self._run("shell", "mv", path, target_path)
+        self._run("shell", f"mv {shlex.quote(path)} {shlex.quote(target_path)}")
         return target_path
 
     def copy_file_to(self, source_path: str, target_storage: BaseStorage, relative_path: str) -> None:
         if isinstance(target_storage, AdbStorage):
             target_storage.make_parent(relative_path)
-            temp_local = Path("installed") / "adb_transfer_cache"
-            temp_local.mkdir(parents=True, exist_ok=True)
-            temp_file = temp_local / PurePosixPath(relative_path).name
-            self.pull_file(source_path, str(temp_file))
-            target_storage.push_file(str(temp_file), relative_path)
+            with tempfile.TemporaryDirectory(prefix="aft_") as temp_dir:
+                temp_file = os.path.join(temp_dir, "transfer" + PurePosixPath(relative_path).suffix)
+                self.pull_file(source_path, temp_file)
+                target_storage.push_file(temp_file, relative_path)
             return
         if isinstance(target_storage, LocalStorage):
-            target_storage.make_parent(relative_path)
-            self.pull_file(source_path, target_storage.absolute_for_relative(relative_path))
+            target_path = target_storage.absolute_for_relative(relative_path)
+            LOGGER.info("Pulling ADB file %s -> %s", source_path, target_path)
+            # Pull into a short local temp file first, then copy it with Python.
+            # adb.exe cannot write Windows paths longer than MAX_PATH and is
+            # unreliable when writing straight onto a Samba share.
+            with tempfile.TemporaryDirectory(prefix="aft_") as temp_dir:
+                temp_file = os.path.join(temp_dir, "transfer" + PurePosixPath(relative_path).suffix)
+                self.pull_file(source_path, temp_file)
+                try:
+                    copy_local_file(temp_file, target_path)
+                except OSError as exc:
+                    hint = ""
+                    if _is_long(target_path):
+                        hint = (
+                            f" (path is {len(target_path)} characters; enable Windows long paths "
+                            "or shorten the file name)"
+                        )
+                    raise StorageError(f"Cannot write {target_path}: {exc}{hint}") from exc
             return
         raise StorageError(f"Unsupported target storage: {target_storage.kind}")
 
     def pull_file(self, remote_path: str, local_path: str) -> None:
-        Path(local_path).parent.mkdir(parents=True, exist_ok=True)
+        fs_call(os.makedirs, os.path.dirname(os.path.abspath(local_path)), exist_ok=True)
         self._run("pull", remote_path, local_path)
 
     def push_file(self, local_path: str, relative_path: str) -> None:
@@ -224,7 +327,7 @@ class AdbStorage(BaseStorage):
 
     def make_parent(self, relative_path: str) -> None:
         parent = posixpath.dirname(self.absolute_for_relative(relative_path))
-        self._run("shell", "mkdir", "-p", parent)
+        self._run("shell", f"mkdir -p {shlex.quote(parent)}")
 
     def absolute_for_relative(self, relative_path: str) -> str:
         return posixpath.join(self.root, PurePosixPath(relative_path).as_posix())

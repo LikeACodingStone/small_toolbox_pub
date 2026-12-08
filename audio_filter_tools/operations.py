@@ -18,22 +18,85 @@ FORMAT_PRIORITY = {
 }
 
 
-def delete_records(records: Iterable[SongRecord], storage: BaseStorage) -> int:
-    count = 0
-    for record in records:
-        storage.remove_file(record.path)
-        count += 1
-    LOGGER.info("Deleted %s files", count)
-    return count
+# Stop a batch after this many failures in a row: the device or share is most
+# likely gone, and every remaining file would fail the same way.
+MAX_CONSECUTIVE_FAILURES = 5
+
+Failure = Tuple[SongRecord, str]
 
 
-def sync_records(records: Iterable[SongRecord], source: BaseStorage, target: BaseStorage) -> int:
-    count = 0
-    for record in records:
-        source.copy_file_to(record.path, target, record.relative_path)
-        count += 1
-    LOGGER.info("Synced %s files", count)
-    return count
+class BatchResult:
+    """Outcome of a per-file batch: which records worked and which failed."""
+
+    def __init__(self, total: int):
+        self.total = total
+        self.done: List[SongRecord] = []
+        self.failed: List[Failure] = []
+        self.stopped_early = False
+
+    def summary(self, verb: str) -> str:
+        text = f"{verb} {len(self.done)} of {self.total} files"
+        if self.failed:
+            text += f", {len(self.failed)} failed"
+        if self.stopped_early:
+            text += f"; stopped after {MAX_CONSECUTIVE_FAILURES} failures in a row"
+        return text
+
+
+def _run_batch(
+    records: Iterable[SongRecord],
+    action: Callable[[SongRecord], None],
+    verb: str,
+    progress_callback: Optional[Callable[[str], None]],
+) -> BatchResult:
+    records = list(records)
+    result = BatchResult(len(records))
+    consecutive_failures = 0
+    for idx, record in enumerate(records, start=1):
+        prefix = f"[{idx}/{result.total}]"
+        try:
+            action(record)
+        except (StorageError, OSError) as exc:
+            LOGGER.error("%s failed for %s: %s", verb, record.path, exc)
+            result.failed.append((record, str(exc)))
+            if progress_callback:
+                progress_callback(f"{prefix} FAILED | {record.relative_path} | {exc}")
+            consecutive_failures += 1
+            if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
+                result.stopped_early = True
+                break
+            continue
+        consecutive_failures = 0
+        result.done.append(record)
+        if progress_callback:
+            progress_callback(f"{prefix} {verb.upper()} | {record.relative_path}")
+    LOGGER.info(result.summary(verb))
+    return result
+
+
+def delete_records(
+    records: Iterable[SongRecord],
+    storage: BaseStorage,
+    progress_callback: Optional[Callable[[str], None]] = None,
+) -> BatchResult:
+    return _run_batch(records, lambda record: storage.remove_file(record.path), "Deleted", progress_callback)
+
+
+def sync_records(
+    records: Iterable[SongRecord],
+    source: BaseStorage,
+    target: BaseStorage,
+    progress_callback: Optional[Callable[[str], None]] = None,
+) -> BatchResult:
+    records = list(records)
+    if records:
+        target.check_writable()
+    return _run_batch(
+        records,
+        lambda record: source.copy_file_to(record.path, target, record.relative_path),
+        "Copied",
+        progress_callback,
+    )
 
 
 def merge_records(
@@ -42,10 +105,12 @@ def merge_records(
     target: BaseStorage,
     existing_keys: Set[Tuple[str, str]],
     progress_callback: Optional[Callable[[str, SongRecord], None]] = None,
-) -> Tuple[int, List[SongRecord]]:
+) -> Tuple[int, List[SongRecord], List[Failure]]:
     copied = 0
     skipped: List[SongRecord] = []
+    failed: List[Failure] = []
     seen_keys = set(existing_keys)
+    target.check_writable()
     for record in source_records:
         if not record.key[1] or record.key in seen_keys:
             skipped.append(record)
@@ -53,13 +118,20 @@ def merge_records(
                 progress_callback("skipped", record)
             continue
         source = source_storages[record.root_uri]
-        source.copy_file_to(record.path, target, record.relative_path)
+        try:
+            source.copy_file_to(record.path, target, record.relative_path)
+        except (StorageError, OSError) as exc:
+            LOGGER.error("Merge copy failed for %s: %s", record.path, exc)
+            failed.append((record, str(exc)))
+            if progress_callback:
+                progress_callback("failed", record)
+            continue
         seen_keys.add(record.key)
         copied += 1
         if progress_callback:
             progress_callback("merged", record)
-    LOGGER.info("Merged %s files, skipped %s duplicates", copied, len(skipped))
-    return copied, skipped
+    LOGGER.info("Merged %s files, skipped %s duplicates, %s failed", copied, len(skipped), len(failed))
+    return copied, skipped, failed
 
 
 def cleanup_internal_duplicates(
@@ -76,10 +148,20 @@ def cleanup_internal_duplicates(
         if progress_callback:
             progress_callback(message)
 
+    def try_remove(record: SongRecord) -> bool:
+        try:
+            storage.remove_file(record.path)
+            return True
+        except (StorageError, OSError) as exc:
+            LOGGER.error("Delete failed for %s: %s", record.path, exc)
+            progress(f"FAILED delete | {record.relative_path} | {exc}")
+            return False
+
     numbered_copy_paths = set()
     for record in records:
         if NUMBERED_COPY_RE.search(record.stem):
-            storage.remove_file(record.path)
+            if not try_remove(record):
+                continue
             numbered_copy_paths.add(record.path)
             deleted += 1
             progress(f"DELETED numbered copy | {record.relative_path}")
@@ -106,7 +188,8 @@ def cleanup_internal_duplicates(
         for record in group_records:
             if record.path == keeper.path:
                 continue
-            storage.remove_file(record.path)
+            if not try_remove(record):
+                continue
             kept_paths.discard(record.path)
             deleted += 1
             progress(f"DELETED duplicate | {record.relative_path}")
