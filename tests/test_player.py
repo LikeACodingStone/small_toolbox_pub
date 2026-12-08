@@ -27,6 +27,8 @@ class PlayerTests(unittest.TestCase):
         self.player = Player(self.base/'player.db',auto_start=False)
         self.player.show()
         self.player.open_folder(str(self.root))
+        self.player.library.set_classify(self.base/'classify')
+        self.player.update_classify_button()
         app.processEvents()
 
     def tearDown(self):
@@ -41,14 +43,16 @@ class PlayerTests(unittest.TestCase):
         p.toggle_play()
         self.assertTrue(p.paused)
         p.toggle_play()
-        p.next_track()
+        p.delete_current()
         current = p.current
-        p.delete_previous()
-        self.assertEqual(p.current,current)
+        self.assertTrue(current.endswith('1.wav'))
         self.assertTrue(p.playing)
         self.assertFalse((self.root/'0.wav').exists())
+        listed = next((self.base/'classify'/'cache').glob('*.txt')).read_text(encoding='utf-8')
+        self.assertTrue(listed.rstrip().endswith('\t0.wav'))
         p.restore()
         self.assertTrue((self.root/'0.wav').exists())
+        self.assertEqual(p.current,current)
         started = p.started_at
         stream = p.audio_stream
         p.classify('metal')
@@ -63,8 +67,6 @@ class PlayerTests(unittest.TestCase):
         pygame.mixer.music.stop()
         p.tick()
         self.assertTrue(p.current.endswith('2.wav'))
-        p.delete_previous()
-        self.assertEqual(p.log_edit.toPlainText(),'Already classified; cannot delete')
         p.delete_current()
         self.assertTrue(p.current.endswith('0.wav'))
         p.restore()
@@ -107,11 +109,57 @@ class PlayerTests(unittest.TestCase):
         self.assertEqual(len({first,second,third}),3)
         p.previous()
         self.assertEqual(p.current,second)
-        p.delete_previous()
-        self.assertFalse(Path(third).exists())
-        self.assertTrue(Path(second).exists())
         p.previous()
         self.assertEqual(p.current,first)
+
+    def test_restore_move_keeps_playing_and_allows_reclassify(self):
+        p = self.player
+        current = p.current
+        stream = p.audio_stream
+        p.classify('metal')
+        self.assertFalse(Path(current).exists())
+        p.restore_move()
+        self.assertTrue(Path(current).exists())
+        self.assertEqual(p.current, current)
+        self.assertIsNone(p.classified_path)
+        self.assertIs(p.audio_stream, stream)
+        self.assertTrue(p.playing)
+        self.assertEqual(p.log_edit.toPlainText(), 'Moved back 1 track from metal')
+        p.classify('blues')
+        self.assertTrue((self.base/'classify'/'blues'/Path(current).name).exists())
+        p.restore_move()
+        p.restore_move()
+        self.assertEqual(p.log_edit.toPlainText(), 'Nothing to move back')
+
+    def test_singer_scope_toggle(self):
+        p = self.player
+        for name in ('Abba - One.wav', 'Abba - Two.wav'):
+            (self.root/name).write_bytes((self.root/'0.wav').read_bytes())
+        p.open_folder(str(self.root))
+        p.play_track(str(self.root/'Abba - One.wav'))
+        p.set_scope('ONE')
+        p.buttons['scope'].click()
+        self.assertEqual(p.scope, 'SINGER')
+        p.classify('solo')
+        self.assertEqual(p.log_edit.toPlainText(), 'Moved 2 tracks by Abba to solo')
+        self.assertEqual(len(p.library.tracks), 3)
+
+    def test_lyrics_panel_follows_playback(self):
+        p = self.player
+        song = Path(p.current)
+        song.with_suffix('.lrc').write_text('[00:00.00]First\n[00:00.50]Second\n[00:30.00]Later', encoding='utf-8')
+        p.play_track(str(song))
+        p.buttons['eye'].click()
+        self.assertTrue(p.compact)
+        self.assertTrue(p.lyrics_view.isVisible())
+        self.assertFalse(p.buttons['other'].isVisible())
+        p.elapsed, p.started_at = 1.0, __import__('time').monotonic()
+        p.tick()
+        self.assertEqual(p.lyrics_view.current, 1)
+        self.assertIn('Second', p.lyrics_view.toPlainText())
+        p.buttons['eye'].click()
+        self.assertFalse(p.compact)
+        self.assertFalse(p.lyrics_view.isVisible())
 
     def test_layout_icons_and_end_of_track(self):
         p = self.player
@@ -121,15 +169,18 @@ class PlayerTests(unittest.TestCase):
         self.assertEqual(p.width(),360)
         self.assertFalse(p.buttons['delete'].isVisible())
         self.assertTrue(p.buttons['restore'].isVisible())
-        for key in ['show','hide','seq','restore','random']:
+        for key in ['eye','mode','scope','restore','restore_move']:
             self.assertTrue(p.rect().contains(p.buttons[key].geometry()))
+        self.assertTrue(p.rect().contains(p.lyrics_view.geometry()))
         p.layout_controls(False)
         self.assertTrue(p.log_edit.isVisible())
-        p.buttons['random'].click()
-        p.buttons['random'].click()
-        self.assertTrue(p.buttons['random'].isChecked())
-        self.assertFalse(p.buttons['seq'].isChecked())
-        p.set_mode('SEQ')
+        for key,button in p.buttons.items():
+            if button.isVisible():
+                self.assertTrue(p.rect().contains(button.geometry()), key)
+        p.buttons['mode'].click()
+        self.assertEqual(p.mode,'RANDOM')
+        p.buttons['mode'].click()
+        self.assertEqual(p.mode,'SEQ')
         import pygame
         pygame.mixer.music.stop()
         p.tick()
