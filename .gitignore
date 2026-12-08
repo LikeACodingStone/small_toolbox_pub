@@ -2,3 +2,5 @@ installed
 logs
 .venv
 
+__pycache__/
+*.pyc
