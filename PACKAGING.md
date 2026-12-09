@@ -104,8 +104,29 @@ Commit/review packaging scripts, Envsetup recipes, toolbox launchers and selecte
 `tools/` releases on main. Do not merge source branches into main. Large binaries
 may instead be distributed as release archives. Copy the release plus main's
 Envsetup recipes to another compatible Linux host, rerun environment deployment,
-and keep the same directory layout. Windows application binaries and Android APKs
-are outside this Linux packaging workflow.
+and keep the same directory layout. Android APKs are outside this workflow; Windows
+releases are cross-built separately (below).
+
+## Windows releases
+
+```bash
+python3 packaging/package_win.py Audio01        # after ./package.sh Audio01 --setup
+python3 packaging/package_win.py Audio01 --dry-run
+```
+
+Cross-builds a **portable** release on Linux for the PyQt tools (Audio01–03, Video01):
+`tools/<project>/windows-x86_64/` holds an embedded CPython 3.12 for Windows, the
+tool's packages from its `Envsetup/requirements` recipe (PyQt5 trimmed to
+QtCore/QtGui/QtWidgets and the DLLs they load), and the application compiled by
+Cython + `zig cc` (x86_64-windows-gnu) into `.pyd` modules. Nothing has to be
+installed on the PC: double-click `run.bat`, or `run.bat --self-check`. The toolbox
+entry `code/toolbox_win/<project>.bat` is written as well.
+
+zig, the CPython headers/import library, the embeddable Python and the wheels are
+downloaded once into `Envsetup/build/windows/` (ignored). Windows programs cannot
+run here, so instead of a self-check the build verifies every binary (x86-64,
+`PyInit_*` export, every DLL dependency bundled or part of Windows). Run
+`run.bat --self-check` on a Windows PC after each rebuild.
 
 ## Verify releases
 
