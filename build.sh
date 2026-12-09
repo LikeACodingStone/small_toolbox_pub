@@ -1,25 +1,74 @@
 #!/usr/bin/env bash
-# Build RingPlayer. Usage: ./build.sh [compile|debug]   (default: debug)
-#   compile  - Java compile check only (fast)
-#   debug    - assembleDebug + lintDebug, APK in app/build/outputs/apk/debug/
+# Build RingPlayer from any directory (also works through a symlink on PATH).
+#
+# Usage: build.sh [command] [-o DIR]
+#   debug    (default) assembleDebug           -> app/build/outputs/apk/debug/RingPlayer.apk
+#   release  assembleRelease (unsigned)        -> app/build/outputs/apk/release/RingPlayer.apk
+#   compile  Java compile check only (fast)
+#   lint     lintDebug
+#   check    assembleDebug + lintDebug
+#   install  installDebug on the connected device (adb)
+#   clean    remove build outputs
+#   -o DIR   copy the built APK into DIR (relative to where you ran the script)
+#
+# Assumes JDK 17 and the Android SDK are already set up (JAVA_HOME or java on
+# PATH; ANDROID_HOME or sdk.dir in local.properties).
 set -euo pipefail
-cd "$(dirname "$0")"
 
-export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
-export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+usage() { sed -n '2,15p' "$SCRIPT" | sed 's/^# \{0,1\}//'; }
 
-if [ ! -x "$JAVA_HOME/bin/java" ]; then
-  echo "JDK 17 not found at $JAVA_HOME. Install it (sudo apt install openjdk-17-jdk) or set JAVA_HOME." >&2
-  exit 1
+SCRIPT="$(readlink -f "${BASH_SOURCE[0]}")"
+PROJECT_DIR="$(dirname "$SCRIPT")"
+CALLER_DIR="$(pwd)"
+
+cmd="debug"
+out_dir=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o|--out) [ $# -ge 2 ] || { echo "Missing DIR after $1" >&2; exit 2; }
+              out_dir="$2"; shift 2 ;;
+    -h|--help|help) usage; exit 0 ;;
+    -*) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
+    *)  cmd="$1"; shift ;;
+  esac
+done
+if [ -n "$out_dir" ]; then
+  case "$out_dir" in /*) ;; *) out_dir="$CALLER_DIR/$out_dir" ;; esac
 fi
-if [ ! -d "$ANDROID_HOME" ] && ! grep -q '^sdk.dir=' local.properties 2>/dev/null; then
-  echo "Android SDK not found at $ANDROID_HOME. Set ANDROID_HOME or sdk.dir in local.properties." >&2
-  exit 1
+
+# Fall back to the usual Ubuntu JDK 17 path only if nothing is configured.
+if [ -z "${JAVA_HOME:-}" ] && ! command -v java >/dev/null 2>&1 \
+   && [ -x /usr/lib/jvm/java-17-openjdk-amd64/bin/java ]; then
+  export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+fi
+if [ -z "${ANDROID_HOME:-}" ] && [ -d "$HOME/Android/Sdk" ]; then
+  export ANDROID_HOME="$HOME/Android/Sdk"
 fi
 
-case "${1:-debug}" in
+cd "$PROJECT_DIR"
+[ -x ./gradlew ] || chmod +x ./gradlew
+
+apk=""
+case "$cmd" in
+  debug)   ./gradlew assembleDebug;            apk="app/build/outputs/apk/debug/RingPlayer.apk" ;;
+  release) ./gradlew assembleRelease;          apk="app/build/outputs/apk/release/RingPlayer.apk" ;;
+  check)   ./gradlew assembleDebug lintDebug;  apk="app/build/outputs/apk/debug/RingPlayer.apk" ;;
   compile) ./gradlew compileDebugJavaWithJavac ;;
-  debug)   ./gradlew assembleDebug lintDebug
-           echo "APK: $(pwd)/app/build/outputs/apk/debug/app-debug.apk" ;;
-  *) echo "Usage: $0 [compile|debug]" >&2; exit 2 ;;
+  lint)    ./gradlew lintDebug
+           echo "Lint report: $PROJECT_DIR/app/build/reports/lint-results-debug.html" ;;
+  install) ./gradlew installDebug ;;
+  clean)   ./gradlew clean ;;
+  *) echo "Unknown command: $cmd" >&2; usage >&2; exit 2 ;;
 esac
+
+if [ -n "$apk" ]; then
+  [ -f "$apk" ] || { echo "Build finished but APK not found at $PROJECT_DIR/$apk" >&2; exit 1; }
+  echo "APK: $PROJECT_DIR/$apk"
+  if [ -n "$out_dir" ]; then
+    mkdir -p "$out_dir"
+    cp -f "$apk" "$out_dir/"
+    echo "Copied to: $out_dir/$(basename "$apk")"
+  fi
+elif [ -n "$out_dir" ]; then
+  echo "Note: -o ignored, '$cmd' does not produce an APK." >&2
+fi

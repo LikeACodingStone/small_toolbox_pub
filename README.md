@@ -1,36 +1,107 @@
 # RingPlayer for Android 12
 
-A native Java Android Studio project (branch `Audio05_Android_Player`, split out of `Audio04_QMeiaPlayer/Android12_App`). Open **this folder** (the one containing `settings.gradle`) in Android Studio.
+RingPlayer is a native Java music player for Android 12 that sorts songs while you listen. Pick a music folder, play it, and tap a genre button to move the current song (or the singer's whole set) into a genre subfolder without interrupting playback. You can also delete to a recoverable trash, undo moves and deletions, and show synced lyrics.
 
-## Build and run
+Branch `Audio05_Android_Player`, split out of `Audio04_QMeiaPlayer/Android12_App`.
 
-1. Open this folder in Android Studio Ladybug or newer.
-2. Use **JDK 17** for Gradle (Settings → Build Tools → Gradle → Gradle JDK).
-3. Let Android Studio sync and install **Android SDK Platform 35** and the requested build tools.
-4. Select an Android 12 / API 31 or 32 device or emulator and click Run.
+| | |
+|---|---|
+| Package | `com.qmedia.classifier` |
+| Min / target SDK | 31 / 32 (Android 12, sideload build; not set up for Google Play) |
+| Compile SDK | 35 |
+| Build | Android Gradle Plugin 8.7.3, Gradle 8.9 (wrapper included), JDK 17 |
+| Dependencies | None beyond the Android platform (no AndroidX) |
 
-The project uses Android Gradle Plugin 8.7.3 and the included Gradle 8.9 wrapper. It intentionally targets API 32 for the requested Android 12 application; this is a local/sideload build, not a current Google Play submission configuration. Minimum supported API is 31 (Android 12). No Python or desktop libraries are used by the app.
+## Requirements
 
-Command line (with JDK 17 and `ANDROID_HOME` configured):
+- **JDK 17**: set `JAVA_HOME` to it, or put its `java` on your `PATH`
+- **Android SDK** with `platforms;android-35`, `build-tools;34.0.0` and `platform-tools` (for `adb`)
+- The SDK location, given by `ANDROID_HOME` or by `sdk.dir=` in a `local.properties` file in this folder
+
+### One-time setup on Linux (Ubuntu)
 
 ```bash
+sudo apt install openjdk-17-jdk
+
+# Android command-line tools: get the current "Command line tools only" link from
+# https://developer.android.com/studio
+mkdir -p ~/Android/Sdk/cmdline-tools && cd ~/Android/Sdk/cmdline-tools
+wget https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+unzip commandlinetools-linux-*_latest.zip && mv cmdline-tools latest
+
+# Add these three lines to ~/.bashrc
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+export ANDROID_HOME=$HOME/Android/Sdk
+export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools
+
+sdkmanager --licenses
+sdkmanager "platforms;android-35" "build-tools;34.0.0" "platform-tools"
+```
+
+## Build with `build.sh` (from any directory)
+
+`build.sh` changes to the project folder by itself, so you can run it from anywhere, including through a symlink on your `PATH`:
+
+```bash
+/path/to/Audio05/build.sh [command] [-o DIR]
+```
+
+| Command | Gradle task | Result |
+|---|---|---|
+| `debug` (default) | `assembleDebug` | `app/build/outputs/apk/debug/RingPlayer.apk` |
+| `release` | `assembleRelease` | `app/build/outputs/apk/release/RingPlayer.apk` (unsigned) |
+| `check` | `assembleDebug lintDebug` | Debug APK and lint report |
+| `compile` | `compileDebugJavaWithJavac` | Fast compile check only |
+| `lint` | `lintDebug` | `app/build/reports/lint-results-debug.html` |
+| `install` | `installDebug` | Builds and installs on the connected device |
+| `clean` | `clean` | Removes the build outputs |
+
+`-o DIR` copies the finished APK into `DIR`. A relative `DIR` is taken from the folder you ran the command in.
+
+Examples:
+
+```bash
+ln -s /path/to/Audio05/build.sh ~/.local/bin/ringplayer-build   # once
+
+ringplayer-build                 # debug APK
+ringplayer-build -o ~/apks       # debug APK, copied to ~/apks/RingPlayer.apk
+ringplayer-build install         # build and install over adb
+ringplayer-build --help
+```
+
+## Build with Gradle directly
+
+Run these from this folder:
+
+```bash
+./gradlew assembleDebug          # debug APK
 ./gradlew assembleDebug lintDebug
+./gradlew installDebug           # install on the connected device
+./gradlew clean
 ```
 
-Windows:
+On Windows, use `gradlew.bat` instead of `./gradlew`.
 
-```bat
-gradlew.bat assembleDebug lintDebug
-```
+## Build with Android Studio
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`.
+1. Open **this folder** (the one containing `settings.gradle`) in Android Studio Ladybug or newer.
+2. Set the Gradle JDK to **JDK 17** (Settings → Build Tools → Gradle → Gradle JDK).
+3. Let Android Studio sync and install **Android SDK Platform 35** and the build tools it asks for.
+4. Choose an Android 12 (API 31 or 32) device or emulator and click Run.
 
-If Android Studio reports `prepareKotlinBuildScriptModel` missing in `:app`,
-open the project root folder (the one containing `settings.gradle`),
-not its `app` subfolder, then select **Sync Project with Gradle Files**.
-The app module forwards this IDE tooling task to the root task for compatibility.
-If configuring the SDK manually, put `local.properties` in the project root
-with `sdk.dir` pointing to your Android SDK installation.
+## Install on a phone
+
+1. Turn on **Developer options → USB debugging** on an Android 12 phone and connect it.
+2. Check that `adb devices` lists the phone.
+3. Run `build.sh install`, or install an APK you already built with `adb install -r app/build/outputs/apk/debug/RingPlayer.apk`.
+
+## Troubleshooting
+
+- **`SDK location not found`**: set `ANDROID_HOME`, or create `local.properties` in this folder containing `sdk.dir=/home/<you>/Android/Sdk`.
+- **`Unsupported class file major version` or a JDK error**: Gradle is running on the wrong JDK. Point `JAVA_HOME` at JDK 17.
+- **`./gradlew: Permission denied`**: run `chmod +x gradlew` (`build.sh` does this for you).
+- **Android Studio reports `prepareKotlinBuildScriptModel` missing in `:app`**: you opened the `app` subfolder. Open the project root instead and choose **Sync Project with Gradle Files**. The app module forwards this IDE tooling task to the root task.
+- **The release APK won't install**: the release build is unsigned. Install the debug APK, or sign the release with `apksigner`.
 
 ## First launch and folder access
 
