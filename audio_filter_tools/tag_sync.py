@@ -1,6 +1,7 @@
-"""Copy tag information (title, artist, album, …, cover, lyrics) from one song file to another.
+"""Copy the cover image(s) and lyrics from one song file to another.
 
-Only tags change; the audio is untouched. The target is edited as a temporary
+Only those two change; title, artist, album and the other tags are kept as
+they are, and the audio is untouched. The target is edited as a temporary
 local copy, checked, and then put back in place, so a failure never leaves a
 half-written song behind.
 """
@@ -14,7 +15,7 @@ from typing import Dict, List, Tuple
 
 import mutagen
 from mutagen.flac import FLAC, Picture
-from mutagen.id3 import APIC, ID3, USLT, Frames, ID3NoHeaderError
+from mutagen.id3 import APIC, ID3, USLT, ID3NoHeaderError
 
 from .storage import BaseStorage, StorageError
 from .tag_compare import (
@@ -97,17 +98,13 @@ def read_full_tags(path: str) -> FullTags:
 
 
 def write_full_tags(path: str, tags: FullTags) -> None:
-    """Make the compared tags of path equal to tags; other tags are kept."""
+    """Make the cover and lyrics of path equal to tags; every other tag is kept."""
     if Path(path).suffix.casefold() in ID3_EXTENSIONS:
         id3 = _load_id3(path)
-        for frame_id in list(ID3_FRAMES.values()) + ["APIC", "USLT"]:
+        for frame_id in ("APIC", "USLT"):
             id3.delall(frame_id)
         for key in [key for key in id3.keys() if key.startswith("TXXX:") and key[5:].upper().startswith(LYRICS_KEYS)]:
             del id3[key]
-        for name, frame_id in ID3_FRAMES.items():
-            values = tags.text.get(name)
-            if values:
-                id3.add(Frames[frame_id](encoding=3, text=values))
         for number, picture in enumerate(tags.pictures):
             desc = picture.desc if picture.desc else ("" if number == 0 else f"cover {number + 1}")
             id3.add(APIC(encoding=3, mime=picture.mime or "image/jpeg", type=picture.type, desc=desc, data=picture.data))
@@ -123,12 +120,8 @@ def write_full_tags(path: str, tags: FullTags) -> None:
         audio.add_tags()
     for key in list(audio.tags.keys()):
         upper = key.upper()
-        if upper in VORBIS_KEYS.values() or upper in ("METADATA_BLOCK_PICTURE", "COVERART") or upper.startswith(LYRICS_KEYS):
+        if upper in ("METADATA_BLOCK_PICTURE", "COVERART") or upper.startswith(LYRICS_KEYS):
             del audio.tags[key]
-    for name, key in VORBIS_KEYS.items():
-        values = tags.text.get(name)
-        if values:
-            audio.tags[key] = list(values)
     grouped: Dict[str, List[str]] = {}
     for key, text in tags.lyrics:
         grouped.setdefault(key or "LYRICS", []).append(text)
@@ -149,7 +142,7 @@ def copy_tags(
     target_storage: BaseStorage,
     target_path: str,
 ) -> None:
-    """Copy the compared tags of one song file onto another (any supported formats)."""
+    """Copy the cover and lyrics of one song file onto another (any supported formats)."""
     LOGGER.info("Copying tags %s -> %s", source_path, target_path)
     with tempfile.TemporaryDirectory(prefix="aft_tags_") as temp_dir:
         source_local = os.path.join(temp_dir, "source" + Path(source_path).suffix.casefold())

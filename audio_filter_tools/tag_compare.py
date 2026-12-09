@@ -1,7 +1,7 @@
-"""'Tag info' comparison: for songs on both sides, are their tags the same?
+"""'Tag info' comparison: for songs on both sides, are the cover and lyrics the same?
 
-Compared fields: title, artist, album, album artist, date, genre, track, disc,
-composer, the embedded cover image and the lyrics.
+Only the embedded cover image(s) and the lyrics text are compared; title,
+artist, album and every other tag are ignored.
 
 Only the tag block at the start of each file is read (ID3 for mp3/aac, metadata
 blocks for FLAC, the comment packet for Ogg Opus), never the audio itself, so a
@@ -335,10 +335,8 @@ def read_tag_infos(
 
 
 def diff_infos(a: TagInfo, b: TagInfo) -> List[FieldDiff]:
+    """Cover and lyrics, the only compared parts."""
     rows = []
-    for name, label in TEXT_FIELDS:
-        a_value, b_value = a.value(name), b.value(name)
-        rows.append(FieldDiff(label, a_value or "—", b_value or "—", a_value != b_value))
     rows.append(FieldDiff("Cover", a.cover_desc or "—", b.cover_desc or "—", a.cover != b.cover))
     if a.cover and b.cover and a.cover != b.cover and a.cover_desc == b.cover_desc:
         rows[-1].b_text += " (different image)"

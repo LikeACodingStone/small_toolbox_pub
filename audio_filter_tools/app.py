@@ -80,13 +80,13 @@ LOGGER = logging.getLogger(__name__)
 
 # (value, label) of the Compare drop-down.
 COMPARE_MODES = [
-    ("tags", "Tag info", "Also compare the tags (title, artist, album, cover, lyrics…) of songs on both sides"),
+    ("tags", "Tag info", "Also compare the cover image and lyrics of songs on both sides"),
     ("names", "Names only", "Compare only the artist + title in the file name"),
 ]
 MODE_NOTES = {
     "names": "Songs match when the artist + title in the file name are the same, whatever the folder or format.",
-    "tags": "Also compares the tags of every song on both sides (title, artist, album, date, genre, track, "
-    "cover image, lyrics…) and lists the ones that differ. Sync copies the tags across; the audio is not touched.",
+    "tags": "Also compares the cover image and lyrics of every song on both sides (other tags are ignored) "
+    "and lists the ones that differ. Sync copies the cover and lyrics across; nothing else is changed.",
 }
 OLD_MODE_NAMES = {"all": "tags"}
 
@@ -223,8 +223,8 @@ class MainWindow(QMainWindow):
             self.compare_combo.addItem(text, value)
             self.compare_combo.setItemData(self.compare_combo.count() - 1, tip, Qt.ToolTipRole)
         self.compare_combo.setToolTip(
-            "Tag info: songs on both sides are also compared tag by tag (title, artist, album, cover, lyrics…);\n"
-            "the ones that differ are listed and their tags can be synced to the other side.\n"
+            "Tag info: songs on both sides are also compared by cover image and lyrics (other tags are ignored);\n"
+            "the ones that differ are listed and their cover and lyrics can be synced to the other side.\n"
             "Names only: a song is the same when the artist + title in the file name match."
         )
         self.compare_combo.currentIndexChanged.connect(self.on_compare_mode_changed)
@@ -261,10 +261,10 @@ class MainWindow(QMainWindow):
         self.delete_b_action.triggered.connect(lambda: self.start_delete("b"))
         self.delete_button.setMenu(delete_menu)
         self.tags_to_b = QPushButton()
-        self.tags_to_b.setToolTip("Copy the tags (title, artist, album, cover, lyrics…) of the selected A songs onto B")
+        self.tags_to_b.setToolTip("Copy the cover image and lyrics of the ticked A songs onto B")
         self.tags_to_b.clicked.connect(lambda: self.start_tag_sync("ab"))
         self.tags_to_a = QPushButton()
-        self.tags_to_a.setToolTip("Copy the tags (title, artist, album, cover, lyrics…) of the selected B songs onto A")
+        self.tags_to_a.setToolTip("Copy the cover image and lyrics of the ticked B songs onto A")
         self.tags_to_a.clicked.connect(lambda: self.start_tag_sync("ba"))
         for button in (self.copy_to_b, self.copy_to_a, self.delete_button):
             actions.addWidget(button)
@@ -690,9 +690,9 @@ class MainWindow(QMainWindow):
             self.table.selectRow(0)
         QMessageBox.information(
             self,
-            "Tags differ",
+            "Cover or lyrics differ",
             f"{songs(len(differences))} {'exists' if len(differences) == 1 else 'exist'} on both sides "
-            "but the tags are not the same.\n\n"
+            "but the cover image or lyrics are not the same.\n\n"
             "What differs:\n" + "\n".join(lines) + "\n\n"
             "Select a song in the list to see its A and B values side by side. "
             "To make them the same, tick the songs and click \"Sync tags A → B\" or \"Sync tags B → A\".",
@@ -785,9 +785,9 @@ class MainWindow(QMainWindow):
             return
         source, target = ("A", "B") if direction == "ab" else ("B", "A")
         message = (
-            f"Copy the tags of {songs(len(rows))} from {source} to {target}?\n\n"
-            f"Title, artist, album, album artist, date, genre, track, disc, composer, cover image and lyrics "
-            f"on {target} will be replaced by the values on {source}. The audio is not changed."
+            f"Copy the cover and lyrics of {songs(len(rows))} from {source} to {target}?\n\n"
+            f"The cover image and lyrics on {target} will be replaced by the ones on {source}. "
+            "Title, artist, album and the other tags, and the audio, are not changed."
         )
         if self.confirm("Sync tags", message):
             self._run_row_job("diff", rows, "tags_" + direction)
@@ -1080,11 +1080,11 @@ Paths
 Song Sync
 1. Fill in Folder A and Folder B (⇄ swaps them) and choose how to Compare:
    - Names only: songs match when the artist + title in the file name are the same.
-   - Tag info: songs on both sides are also compared tag by tag: title, artist, album,
-     album artist, date, genre, track, disc, composer, cover image and lyrics. Songs whose
-     tags differ are listed as "Tags differ" with what is different; click one to see its
+   - Tag info: songs on both sides are also compared by their embedded cover image and
+     lyrics; title, artist, album and other tags are ignored. Songs whose cover or lyrics
+     differ are listed as "Tags differ" with what is different; click one to see its
      A and B values side by side. "Sync tags A → B" / "Sync tags B → A" (under that
-     panel) copies the tags of the ticked songs across (the audio is not touched). This reads every matched song's
+     panel) copies the cover and lyrics of the ticked songs across. This reads every matched song's
      tags, so the scan is slower, especially from a phone.
 2. Click Scan differences. The cards show the song count and whether each side is
    writable; the tiles show how many songs are only on A, only on B, or differ.
