@@ -6,14 +6,18 @@ import shutil
 import subprocess
 import tempfile
 import time
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Iterable, List, Optional, Tuple
+from typing import Dict, Iterator, List, Optional, Tuple
 
 from .config import SUPPORTED_EXTENSIONS
 
 LOGGER = logging.getLogger(__name__)
 ADB_COMMAND_TIMEOUT_SECONDS = 120
 ADB_STATE_TIMEOUT_SECONDS = 15
+# read_heads() batches: keep the adb command line and the reply size bounded.
+ADB_HEAD_SCRIPT_CHARS = 30000
+ADB_HEAD_BATCH_BYTES = 48 * 1024 * 1024
 # Windows tools (adb.exe included) fail on paths of 260+ characters (MAX_PATH).
 WINDOWS_SAFE_PATH_LENGTH = 240
 IS_WINDOWS = os.name == "nt"
@@ -23,6 +27,81 @@ _LONG_UNC_PREFIX = "\\\\?\\UNC\\"
 
 class StorageError(RuntimeError):
     pass
+
+
+@dataclass
+class Head:
+    """The first bytes of a file, as read by read_heads()."""
+
+    data: bytes
+    size: int
+    error: Optional[str] = None
+
+
+@dataclass
+class LocationInfo:
+    """What a folder path points at, for the folder cards in the UI."""
+
+    kind: str  # "empty", "adb", "network" or "local"
+    title: str
+    chip: str
+    detail: str = ""
+
+
+def _network_mount_source(path: str) -> Optional[Tuple[str, str]]:
+    """Linux: (fstype, source) when path lives on a network mount, else None."""
+    try:
+        with open("/proc/mounts", encoding="utf-8", errors="replace") as handle:
+            mounts = [line.split()[:3] for line in handle if len(line.split()) >= 3]
+    except OSError:
+        return None
+    path = os.path.abspath(path)
+    best = None
+    for source, mount_point, fstype in mounts:
+        mount_point = mount_point.replace("\\040", " ")
+        if path == mount_point or path.startswith(mount_point.rstrip("/") + "/"):
+            if best is None or len(mount_point) > len(best[1]):
+                best = (source, mount_point, fstype)
+    if best and best[2] in {"cifs", "smb3", "smbfs", "nfs", "nfs4", "fuse.sshfs"}:
+        return best[2], best[0]
+    return None
+
+
+def location_info(uri: str, resolve: bool = True) -> LocationInfo:
+    """Describe a folder path. resolve=False skips the slow network lookup of mapped drives."""
+    uri = uri.strip()
+    if not uri:
+        return LocationInfo("empty", "Not set", "")
+    if uri.casefold().startswith("adb:"):
+        storage = AdbStorage(uri)
+        return LocationInfo("adb", "Phone", "ADB", storage.serial or "")
+    if uri.startswith(("\\\\", "//")):
+        return LocationInfo("network", "Network share", "SAMBA", "")
+    if IS_WINDOWS and len(uri) >= 2 and uri[1] == ":":
+        try:
+            import ctypes
+
+            drive_type = ctypes.windll.kernel32.GetDriveTypeW(uri[:2] + "\\")
+        except Exception:  # pragma: no cover - only on unusual Windows setups
+            drive_type = 0
+        if drive_type == 4:  # DRIVE_REMOTE: a mapped network drive
+            resolved = ""
+            if resolve:
+                try:
+                    resolved = str(Path(uri).resolve())
+                except OSError:
+                    resolved = ""
+            if resolved.startswith("\\\\"):
+                resolved = "\\\\" + "\\".join(resolved[2:].split("\\")[:2])
+            return LocationInfo("network", "Network share", "SAMBA", resolved)
+        return LocationInfo("local", "Local folder", "LOCAL", "")
+    if not IS_WINDOWS:
+        mount = _network_mount_source(os.path.expanduser(uri))
+        if mount:
+            fstype, source = mount
+            chip = "NFS" if fstype.startswith("nfs") else "SAMBA"
+            return LocationInfo("network", "Network share", chip, source)
+    return LocationInfo("local", "Local folder", "LOCAL", "")
 
 
 def _is_long(path) -> bool:
@@ -99,6 +178,18 @@ class BaseStorage:
 
     def check_writable(self) -> None:
         """Raise StorageError when files cannot be written here."""
+
+    def read_heads(self, requests: Dict[str, int], control=None) -> Iterator[Tuple[str, Head]]:
+        """Yield (path, Head) with up to the requested number of leading bytes of each file."""
+        raise NotImplementedError
+
+    def fetch_file(self, path: str, local_path: str) -> None:
+        """Copy one song to a local (temporary) file."""
+        raise NotImplementedError
+
+    def replace_file(self, path: str, local_path: str) -> None:
+        """Overwrite an existing song with a local file, without leaving a half-written song."""
+        raise NotImplementedError
 
     def absolute_for_relative(self, relative_path: str) -> str:
         raise NotImplementedError
@@ -179,6 +270,28 @@ class LocalStorage(BaseStorage):
         parent = os.path.dirname(self.absolute_for_relative(relative_path))
         fs_call(os.makedirs, parent, exist_ok=True)
 
+    def read_heads(self, requests: Dict[str, int], control=None) -> Iterator[Tuple[str, Head]]:
+        for path, length in requests.items():
+            if control:
+                control.checkpoint()
+            try:
+                with fs_call(open, path, "rb") as handle:
+                    size = os.fstat(handle.fileno()).st_size
+                    data = handle.read(length)
+            except OSError as exc:
+                yield path, Head(b"", -1, str(exc))
+                continue
+            yield path, Head(data, size)
+
+    def fetch_file(self, path: str, local_path: str) -> None:
+        fs_call(shutil.copyfile, path, local_path)
+
+    def replace_file(self, path: str, local_path: str) -> None:
+        try:
+            copy_local_file(local_path, path)
+        except OSError as exc:
+            raise StorageError(f"Cannot write {path}: {exc}") from exc
+
     def check_writable(self) -> None:
         probe = self.root / f".aft_write_test_{os.getpid()}.tmp"
         try:
@@ -225,16 +338,17 @@ class AdbStorage(BaseStorage):
         return cmd
 
     def _run(self, *args: str, timeout: int = ADB_COMMAND_TIMEOUT_SECONDS) -> str:
+        return self._run_raw(*args, timeout=timeout).decode("utf-8", errors="replace")
+
+    def _run_raw(self, *args: str, timeout: float = ADB_COMMAND_TIMEOUT_SECONDS, log_cmd: bool = True) -> bytes:
         cmd = self._adb_cmd(*args)
-        LOGGER.debug("Running ADB command: %s", cmd)
+        shown = cmd if log_cmd else cmd[:3] + ["<script>"]
+        LOGGER.debug("Running ADB command: %s", shown)
         started = time.monotonic()
         try:
             completed = subprocess.run(
                 cmd,
                 capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
                 timeout=timeout,
             )
         except FileNotFoundError as exc:
@@ -242,13 +356,14 @@ class AdbStorage(BaseStorage):
         except subprocess.TimeoutExpired as exc:
             LOGGER.error("ADB command timed out after %ss: %s", timeout, cmd)
             raise StorageError(
-                f"ADB command timed out after {timeout}s. Check USB debugging, phone authorization, and the folder path."
+                f"ADB command timed out after {timeout:.0f}s. Check USB debugging, phone authorization, and the folder path."
             ) from exc
-        LOGGER.debug("ADB command finished in %.2fs: %s", time.monotonic() - started, cmd)
+        LOGGER.debug("ADB command finished in %.2fs: %s", time.monotonic() - started, shown)
         if completed.returncode != 0:
-            LOGGER.error("ADB command failed with code %s: %s", completed.returncode, cmd)
-            LOGGER.error("ADB stderr: %s", completed.stderr.strip())
-            raise StorageError(completed.stderr.strip() or f"ADB command failed: {' '.join(cmd)}")
+            stderr = completed.stderr.decode("utf-8", errors="replace").strip()
+            LOGGER.error("ADB command failed with code %s: %s", completed.returncode, shown)
+            LOGGER.error("ADB stderr: %s", stderr)
+            raise StorageError(stderr or f"ADB command failed: {' '.join(shown)}")
         return completed.stdout
 
     def list_audio_files(self) -> List[str]:
@@ -317,6 +432,85 @@ class AdbStorage(BaseStorage):
                     raise StorageError(f"Cannot write {target_path}: {exc}{hint}") from exc
             return
         raise StorageError(f"Unsupported target storage: {target_storage.kind}")
+
+    def fetch_file(self, path: str, local_path: str) -> None:
+        self.pull_file(path, local_path)
+
+    def replace_file(self, path: str, local_path: str) -> None:
+        # Push next to the song first, then rename over it: an interrupted push
+        # leaves only the temporary file behind, never a broken song.
+        partial = path + ".aft_part"
+        self._run("push", local_path, partial)
+        self._run("shell", f"mv -f {shlex.quote(partial)} {shlex.quote(path)}")
+
+    def check_writable(self) -> None:
+        probe = shlex.quote(posixpath.join(self.root, f".aft_write_test_{os.getpid()}.tmp"))
+        try:
+            self._run("shell", f"touch {probe} && rm {probe}")
+        except StorageError as exc:
+            raise StorageError(
+                f"Cannot write to {self.root} on the phone: {exc}\n\n"
+                "Nothing was copied. Android may not allow adb to write to this folder "
+                "(SD cards are often read-only for adb)."
+            ) from exc
+
+    def read_heads(self, requests: Dict[str, int], control=None) -> Iterator[Tuple[str, Head]]:
+        """Read the start of many phone files with one adb call per batch.
+
+        One adb round trip per file takes ~0.2 s; a batch streams up to ~100 files.
+        Each file is framed as "@@AFT <bytes sent> <file size>\\n" followed by the bytes.
+        """
+        batch: List[Tuple[str, int]] = []
+        script_chars = 0
+        batch_bytes = 0
+        for path, length in requests.items():
+            batch.append((path, length))
+            script_chars += len(path) + 160
+            batch_bytes += length
+            if script_chars >= ADB_HEAD_SCRIPT_CHARS or batch_bytes >= ADB_HEAD_BATCH_BYTES:
+                if control:
+                    control.checkpoint()
+                yield from self._read_head_batch(batch)
+                batch, script_chars, batch_bytes = [], 0, 0
+        if batch:
+            if control:
+                control.checkpoint()
+            yield from self._read_head_batch(batch)
+
+    def _read_head_batch(self, batch: List[Tuple[str, int]]) -> Iterator[Tuple[str, Head]]:
+        parts = []
+        for path, length in batch:
+            parts.append(
+                f"f={shlex.quote(path)}; if [ -f \"$f\" ]; then s=$(stat -c %s \"$f\"); n={int(length)}; "
+                f"[ \"$s\" -lt \"$n\" ] && n=$s; echo \"@@AFT $n $s\"; head -c \"$n\" \"$f\"; "
+                "else echo '@@AFT -1 -1'; fi"
+            )
+        total = sum(length for _, length in batch)
+        timeout = 60 + total / (2 * 1024 * 1024)
+        try:
+            output = self._run_raw("exec-out", "; ".join(parts), timeout=timeout, log_cmd=False)
+        except StorageError as exc:
+            for path, _ in batch:
+                yield path, Head(b"", -1, str(exc))
+            return
+        pos = 0
+        for path, _ in batch:
+            line_end = output.find(b"\n", pos)
+            header = output[pos:line_end].split() if line_end >= 0 else []
+            if len(header) != 3 or header[0] != b"@@AFT":
+                yield path, Head(b"", -1, "Unexpected reply from adb while reading tags")
+                continue
+            sent, size = int(header[1]), int(header[2])
+            pos = line_end + 1
+            if sent < 0:
+                yield path, Head(b"", -1, "File not found on the phone")
+                continue
+            data = output[pos:pos + sent]
+            pos += sent
+            if len(data) != sent:
+                yield path, Head(b"", -1, "Short read from adb")
+                continue
+            yield path, Head(data, size)
 
     def pull_file(self, remote_path: str, local_path: str) -> None:
         fs_call(os.makedirs, os.path.dirname(os.path.abspath(local_path)), exist_ok=True)

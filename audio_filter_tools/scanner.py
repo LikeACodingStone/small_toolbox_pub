@@ -71,6 +71,15 @@ def diff_records(a_records: List[SongRecord], b_records: List[SongRecord]) -> Tu
     return a_only, b_only
 
 
+def matched_groups(
+    a_records: List[SongRecord], b_records: List[SongRecord]
+) -> List[Tuple[Tuple[str, str], List[SongRecord], List[SongRecord]]]:
+    """Songs present on both sides: (key, A records, B records) per artist + title."""
+    a_map = by_key(a_records)
+    b_map = by_key(b_records)
+    return [(key, a_map[key], b_map[key]) for key in sorted(set(a_map) & set(b_map))]
+
+
 def duplicate_groups(records: Iterable[SongRecord]) -> Dict[Tuple[str, str], List[SongRecord]]:
     grouped = by_key(records)
     return {key: values for key, values in grouped.items() if len(values) > 1}

@@ -25,7 +25,7 @@ rem Do not write .pyc files onto the shared folder; use UTF-8 for file names in 
 set "PYTHONDONTWRITEBYTECODE=1"
 set "PYTHONUTF8=1"
 
-"%VENV_PY%" -c "import PyQt5.QtWidgets" >nul 2>nul
+"%VENV_PY%" -c "import PyQt5.QtWidgets, mutagen" >nul 2>nul
 if errorlevel 1 (
     echo Python environment for this PC is not ready. Running setup...
     echo.

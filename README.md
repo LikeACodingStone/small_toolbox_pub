@@ -4,15 +4,19 @@ PyQt5 desktop utility for cross-platform song synchronization and merge workflow
 
 ## Features
 
-- Windows and Ubuntu platform detection.
-- English UI with QSS styling and 25px base font.
-- Runtime logs in `logs/`.
+- Windows and Ubuntu; English UI with a light theme and 14px text (design: `docs/design/song_sync_redesign.svg`).
+- **Song Sync**: compare Folder A and Folder B.
+  - Folder cards show what each side is (phone/ADB, network share, local folder), its song count and whether it is writable. ⇄ swaps the sides.
+  - **Compare** drop-down: *Names only* (artist + title from the file name) or *Tag info*, which also compares the tags of every song on both sides (title, artist, album, album artist, date, genre, track, disc, composer, cover image, lyrics). After the scan you get a summary of what differs; songs whose tags differ are listed as "Tags differ", and selecting one shows its A and B values side by side. **Sync tags A → B / B → A** copies the tags of the ticked songs across without touching the audio.
+  - Summary tiles (only on A / only on B / differ / same) filter the table when clicked; search by artist, title or folder; tick the songs you want.
+  - "Copy N to B →", "← Copy N to A" and a Delete… menu. Each row shows Copied / Copying / Failed (with the reason) / Waiting.
+- **Merge folders**: merge up to five folders into one, skipping songs the target already has.
+- **Clean up folder**: delete numbered copies such as `(1)` and duplicate songs (keeping `.opus` first), and strip leading track numbers. Shows the counts and asks before changing anything.
+- All long work runs in the background with a progress panel (count, failures, time left, Pause, Cancel, Retry failed), so the window never freezes.
+- Collapsible log with an errors-only filter; full logs in `logs/app.log` and `logs/debug.log`.
+- Folder paths and the compare mode are remembered between runs.
+- Supported audio extensions: `.mp3`, `.flac`, `.opus`, `.aac`. Cover/lyrics are read from ID3 (mp3/aac), FLAC and Ogg Opus tags.
 - Temporary installer/cache files in `installed/` (Ubuntu) or `%LOCALAPPDATA%\AudioFilterTools` (Windows).
-- Mode A: compare two folders and sync/delete songs that only exist on one side.
-- Mode B: merge songs from up to five source folders into one selected source folder target, skipping duplicates by artist + song name and writing progress to the merge log. If only one source folder is selected, Mode B cleans that folder internally: deletes numbered-copy files like `(1)`, removes duplicate songs while preferring `.opus`, and renames leading track numbers away.
-- Supported audio extensions: `.mp3`, `.flac`, `.opus`, `.aac`.
-- Local paths and mounted Samba paths are handled as normal folders.
-- ADB paths are supported with `adb:` prefixes.
 
 ## Path Examples
 
