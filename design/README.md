@@ -29,5 +29,7 @@ Use a foreground media playback service with a media notification for background
 - `draw_mockups.py`: deterministic Pillow rendering source; no app code.
 - `android12-full.svg`, `android12-compact.svg`, `android12-ui-overview.svg`: vector screens of the current layout: CLASSIFY header button, source card with recent-folders chevron, icon toggles (genres/lyrics, sequence/random, one song/whole singer), coloured genre buttons, lyrics panel, and the smaller DEL / RESTORE MOVE / RESTORE bar.
 - `draw_svg.py`: standard-library generator for the SVG files (`python3 draw_svg.py`).
+- `android12-lyrics-expanded.svg` (proposal): lyrics mode with narrowed controls so the lyrics panel grows from 317 to 510 dp. The header, source card, now-playing card, log and bottom bar shrink; volume and the three toggles share one 48 dp row; PREV/PAUSE/NEXT sit between the elapsed and total times. Genre mode is unchanged.
+- `android12-lyrics-proposal.svg`: genre mode, current lyrics mode and proposed lyrics mode side by side.
 - `icons.py`: shared icon paths; `python3 icons.py` regenerates `app/src/main/res/drawable/ic_*.xml`.
 - `newdesign.png`: annotated change request (box 1 = CLASSIFY button, box 2 = source folder card).
