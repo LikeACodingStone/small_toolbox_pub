@@ -3,4 +3,5 @@
 FONT_SIZE=16
 LOG_FONT_SIZE=16
 TABLE_ROW_HEIGHT=54
+# Initial log panel height; drag the divider between table and log to change it.
 LOG_MAX_HEIGHT=260

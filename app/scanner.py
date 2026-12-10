@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Callable, Iterable
 
-from .ffmpeg_tools import build_audio_file, opus_resample_output_path
+from .ffmpeg_tools import TaskCancelled, build_audio_file, opus_resample_output_path
 from .models import (
     OPUS_AUDIO_EXTENSIONS,
     RESAMPLED_FOLDER_SUFFIX,
@@ -46,6 +47,7 @@ def scan_audio_files(
     workers: int,
     progress: ProgressCallback | None = None,
     ffprobe_path: str | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> list[AudioFile]:
     opus_source_root: Path | None = None
     paths = sorted(iter_audio_paths(root, SOURCE_AUDIO_EXTENSIONS), key=lambda item: str(item).lower())
@@ -65,7 +67,8 @@ def scan_audio_files(
         return []
 
     results: list[AudioFile] = []
-    with ThreadPoolExecutor(max_workers=max(1, workers)) as executor:
+    executor = ThreadPoolExecutor(max_workers=max(1, min(workers, total)))
+    try:
         future_map = {
             executor.submit(
                 build_audio_file,
@@ -73,13 +76,18 @@ def scan_audio_files(
                 target_sample_rate,
                 ffprobe_path,
                 opus_source_root,
+                cancel_event,
             ): path
             for path in paths
         }
         for done, future in enumerate(as_completed(future_map), start=1):
+            if cancel_event is not None and cancel_event.is_set():
+                raise TaskCancelled("Scan cancelled")
             path = future_map[future]
             try:
                 audio = future.result()
+            except TaskCancelled:
+                raise
             except Exception as exc:
                 output_path = path.with_suffix(".opus")
                 if output_path == path:
@@ -96,5 +104,8 @@ def scan_audio_files(
             results.append(audio)
             if progress:
                 progress(done, total, path.name)
+    finally:
+        # Drop queued probes immediately on cancel/error instead of running them all.
+        executor.shutdown(wait=True, cancel_futures=True)
 
     return sorted(results, key=lambda item: str(item.source_path).lower())

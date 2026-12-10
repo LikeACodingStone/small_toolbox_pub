@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 from .models import (
@@ -14,8 +17,78 @@ from .models import (
 from .platform_utils import find_executable
 
 
+# Hard limits so one damaged file can never hang a scan or conversion forever.
+PROBE_TIMEOUT_SECONDS = 60
+CONVERT_TIMEOUT_SECONDS = 30 * 60
+_POLL_SECONDS = 0.2
+
+
 class ToolError(RuntimeError):
     pass
+
+
+class TaskCancelled(RuntimeError):
+    pass
+
+
+def _subprocess_options(low_priority: bool) -> dict[str, object]:
+    options: dict[str, object] = {"stdin": subprocess.DEVNULL}
+    if os.name == "nt":
+        # Without CREATE_NO_WINDOW every ffmpeg/ffprobe call pops up a console
+        # window on top of the app when it is started with pythonw.
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        if low_priority:
+            flags |= getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
+        options["creationflags"] = flags
+    return options
+
+
+def _lower_priority(pid: int) -> None:
+    # Done after spawning rather than with preexec_fn, which can deadlock the
+    # child when the parent process has other threads running.
+    if os.name != "nt" and hasattr(os, "setpriority"):
+        try:
+            os.setpriority(os.PRIO_PROCESS, pid, 10)
+        except OSError:
+            pass
+
+
+def run_tool(
+    command: list[str],
+    timeout: float,
+    cancel_event: threading.Event | None = None,
+    low_priority: bool = False,
+) -> subprocess.CompletedProcess:
+    """Run an external tool without ever blocking forever.
+
+    stdin is closed (ffmpeg otherwise reads keystrokes from the terminal and can
+    stop the whole program), the process is killed after ``timeout`` seconds,
+    and it is killed within a fraction of a second when ``cancel_event`` is set.
+    """
+    process = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        **_subprocess_options(low_priority),
+    )
+    if low_priority:
+        _lower_priority(process.pid)
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            stdout, stderr = process.communicate(timeout=_POLL_SECONDS)
+            return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+        except subprocess.TimeoutExpired:
+            cancelled = cancel_event is not None and cancel_event.is_set()
+            if cancelled or time.monotonic() >= deadline:
+                process.kill()
+                process.communicate()
+                if cancelled:
+                    raise TaskCancelled("Cancelled")
+                raise ToolError(f"{Path(command[0]).name} timed out after {int(timeout)} s")
 
 
 def require_tools() -> tuple[str, str]:
@@ -31,7 +104,11 @@ def require_tools() -> tuple[str, str]:
     return ffprobe, ffmpeg
 
 
-def probe_audio(path: Path, ffprobe_path: str | None = None) -> dict[str, object]:
+def probe_audio(
+    path: Path,
+    ffprobe_path: str | None = None,
+    cancel_event: threading.Event | None = None,
+) -> dict[str, object]:
     ffprobe = ffprobe_path or find_executable("ffprobe")
     if not ffprobe:
         raise ToolError("ffprobe was not found in PATH.")
@@ -48,13 +125,7 @@ def probe_audio(path: Path, ffprobe_path: str | None = None) -> dict[str, object
         "json",
         str(path),
     ]
-    result = subprocess.run(
-        command,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+    result = run_tool(command, PROBE_TIMEOUT_SECONDS, cancel_event)
     if result.returncode != 0:
         raise ToolError(result.stderr.strip() or f"ffprobe failed for {path}")
 
@@ -97,8 +168,9 @@ def build_audio_file(
     target_sample_rate: int | None,
     ffprobe_path: str | None = None,
     opus_source_root: Path | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> AudioFile:
-    details = probe_audio(path, ffprobe_path=ffprobe_path)
+    details = probe_audio(path, ffprobe_path=ffprobe_path, cancel_event=cancel_event)
     sample_rate = details["sample_rate"]
     bitrate_kbps = details["bitrate_kbps"]
     output_path = path.with_suffix(".opus")
@@ -147,14 +219,29 @@ def format_file_size(size_bytes: int | None) -> str:
     return f"{size:.1f} GB"
 
 
+def temporary_output_path(output_path: Path) -> Path:
+    return output_path.with_name(f"{output_path.name}.part")
+
+
+def _remove_quietly(path: Path) -> None:
+    try:
+        path.unlink()
+    except OSError:
+        pass
+
+
 def convert_audio(
     audio: AudioFile,
     overwrite: bool,
     ffmpeg_path: str | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> AudioFile:
     ffmpeg = ffmpeg_path or find_executable("ffmpeg")
     if not ffmpeg:
         raise ToolError("ffmpeg was not found in PATH.")
+
+    if cancel_event is not None and cancel_event.is_set():
+        raise TaskCancelled("Cancelled")
 
     if audio.output_path.exists() and not overwrite:
         audio.status = "Skipped"
@@ -162,33 +249,49 @@ def convert_audio(
         return audio
 
     audio.output_path.parent.mkdir(parents=True, exist_ok=True)
+    # Encode into a temporary file and only rename it to the real .opus name on
+    # success. A failed, timed-out or cancelled conversion therefore never
+    # leaves a truncated .opus behind that the delete step would trust.
+    temp_path = temporary_output_path(audio.output_path)
     command = [
         ffmpeg,
+        "-nostdin",
         "-hide_banner",
         "-loglevel",
         "error",
-        "-y" if overwrite else "-n",
+        "-y",
         "-i",
         str(audio.source_path),
+        "-map",
+        "0:a:0",
         "-ar",
         str(audio.target_sample_rate or 48000),
         "-c:a",
         "libopus",
         "-b:a",
         audio.target_bitrate or "128k",
-        str(audio.output_path),
+        "-f",
+        "opus",
+        str(temp_path),
     ]
-    result = subprocess.run(
-        command,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+    try:
+        result = run_tool(command, CONVERT_TIMEOUT_SECONDS, cancel_event, low_priority=True)
+    except BaseException:
+        _remove_quietly(temp_path)
+        raise
+
     if result.returncode != 0:
+        _remove_quietly(temp_path)
         audio.status = "Failed"
         audio.message = result.stderr.strip() or "ffmpeg conversion failed"
         return audio
+
+    if audio.output_path.exists() and not overwrite:
+        _remove_quietly(temp_path)
+        audio.status = "Skipped"
+        audio.message = "Output appeared during conversion"
+        return audio
+    os.replace(temp_path, audio.output_path)
 
     try:
         source_size = audio.source_path.stat().st_size
