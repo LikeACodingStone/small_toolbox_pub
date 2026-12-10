@@ -1,0 +1,11 @@
+<resources>
+    <color name="bg">#FF15120D</color>
+    <color name="surface">#FF241E16</color>
+    <color name="surface_pressed">#FF3A3024</color>
+    <color name="gold">#FFD9B25F</color>
+    <color name="gold_dark">#FF8C6A28</color>
+    <color name="ink">#FFEFE6D2</color>
+    <color name="muted">#FFA3977F</color>
+    <color name="danger">#FFD0564A</color>
+    <color name="on_gold">#FF1B140A</color>
+</resources>

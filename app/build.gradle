@@ -1,0 +1,54 @@
+plugins { id 'com.android.application' }
+
+// Build options, normally given by build.sh as -P properties:
+//   -PapkName=NAME     APK file name (NAME.apk) and the name under the launcher icon
+//   -PappIcon=N        launcher icon 1..10, or "random" (default)
+//   -PidSuffix=SUFFIX  appended to the application id, so several copies can be installed side by side
+def apkName = (findProperty('apkName') ?: 'SpeedPlayer').toString().trim()
+if (!(apkName ==~ /[A-Za-z0-9._ -]+/)) throw new GradleException("apkName may only use letters, digits, space, dot, dash and underscore: '$apkName'")
+
+def iconCount = 10
+def iconArg = (findProperty('appIcon') ?: 'random').toString().trim()
+def iconNumber
+if (iconArg == 'random') {
+    iconNumber = new Random().nextInt(iconCount) + 1
+} else if (iconArg ==~ /\d+/ && (iconArg as int) >= 1 && (iconArg as int) <= iconCount) {
+    iconNumber = iconArg as int
+} else {
+    throw new GradleException("appIcon must be 1..$iconCount or random: '$iconArg'")
+}
+def iconRes = String.format('@mipmap/ic_lotr_%02d', iconNumber)
+
+def idSuffix = (findProperty('idSuffix') ?: '').toString().trim()
+if (idSuffix && !(idSuffix ==~ /[a-z][a-z0-9_]*/)) throw new GradleException("idSuffix must be lowercase letters, digits or underscore, starting with a letter: '$idSuffix'")
+
+android {
+    namespace 'com.qmedia.speedplayer'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.qmedia.speedplayer'
+        if (idSuffix) applicationIdSuffix ".$idSuffix"
+        minSdk 26
+        targetSdk 32
+        versionCode 1
+        versionName '1.0'
+        resValue 'string', 'app_name', apkName
+        manifestPlaceholders = [appIcon: iconRes]
+    }
+    lint {
+        // A sideloaded app, not a Play Store submission.
+        disable 'ExpiredTargetSdkVersion'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+logger.lifecycle("SpeedPlayer: name '$apkName', icon $iconNumber (${iconArg == 'random' ? 'random' : 'chosen'}), id com.qmedia.speedplayer${idSuffix ? '.' + idSuffix : ''}")
+
+android.applicationVariants.all { variant ->
+    variant.outputs.all {
+        outputFileName = "${apkName}.apk"
+    }
+}
