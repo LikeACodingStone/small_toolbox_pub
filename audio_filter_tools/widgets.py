@@ -272,7 +272,7 @@ class SummaryTile(QFrame):
 
 # --------------------------------------------------------------------------- song table
 
-GROUP_LABELS = {"a": "A only", "b": "B only", "diff": "Tags differ"}
+GROUP_LABELS = {"a": "A only", "b": "B only", "diff": "Tags differ", "move": "Wrong place", "changed": "Changed"}
 STATE_COLORS = {
     "running": theme.ACCENT,
     "done": theme.OK,
@@ -287,15 +287,17 @@ HEADERS = ["", "SIDE", "ARTIST", "TITLE", "FOLDER", "STATUS"]
 
 @dataclass
 class SongRow:
-    group: str  # "a", "b" or "diff"
+    group: str  # "a", "b", "diff", or in Folder structure mode also "move" and "changed"
     record: SongRecord
-    other: Optional[SongRecord] = None  # the B-side record of a "diff" row
+    other: Optional[SongRecord] = None  # the B-side record of a "diff" row, the A-side one of "move"/"changed"
     checked: bool = True
     checkable: bool = True
     state: str = ""  # "", "waiting", "running", "done", "failed", "skipped", "differs"
     status: str = ""
     tooltip: str = ""
     difference: object = None  # tag_compare.Difference for "diff" rows
+    folder: str = ""  # FOLDER column text, when not the record's own folder
+    payload: object = None  # mirror.Move / Change / target path in Folder structure mode
     artist: str = ""
     title: str = ""
     search: str = ""
@@ -319,7 +321,7 @@ class SongTableModel(QAbstractTableModel):
         self.beginResetModel()
         for row in rows:
             row.artist, row.title = display_artist_title(row.record.stem)
-            folder = row.record.relative_folder
+            folder = row.folder or row.record.relative_folder
             row.search = " ".join([row.artist, row.title, folder, row.record.file_name]).casefold()
         self.rows = rows
         self._index = {(row.group, row.record.path): i for i, row in enumerate(rows)}
@@ -381,7 +383,7 @@ class SongTableModel(QAbstractTableModel):
             if column == COL_TITLE:
                 return row.title
             if column == COL_FOLDER:
-                return row.record.relative_folder or "(top folder)"
+                return row.folder or row.record.relative_folder or "(top folder)"
             if column == COL_STATUS:
                 return row.status
             return None
@@ -397,6 +399,8 @@ class SongTableModel(QAbstractTableModel):
             if column == COL_STATUS and row.tooltip:
                 return row.tooltip
             if row.other is not None:
+                if row.group in ("move", "changed"):  # the row's record is the B song
+                    return f"A: {row.other.path}\nB: {row.record.path}"
                 return f"A: {row.record.path}\nB: {row.other.path}"
             return row.record.path
         if role == Qt.UserRole:  # sort key

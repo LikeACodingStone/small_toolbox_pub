@@ -23,6 +23,14 @@ def scan_storage(uri: str, progress_callback: Optional[Callable[[str], None]] = 
     progress(f"Listing audio files with {storage.kind} storage: {uri}")
     paths = storage.list_audio_files()
     progress(f"Listed {len(paths)} audio files from {uri}; building song records...")
+    records = records_from_paths(uri, storage, paths, progress)
+    progress(f"Scan complete for {uri}: {len(records)} records in {time.monotonic() - started:.2f}s")
+    return storage, records
+
+
+def records_from_paths(
+    uri: str, storage: BaseStorage, paths: Iterable[str], progress: Optional[Callable[[str], None]] = None
+) -> List[SongRecord]:
     records: List[SongRecord] = []
     for idx, path in enumerate(paths, start=1):
         rel = storage.relative_for_path(path)
@@ -45,10 +53,9 @@ def scan_storage(uri: str, progress_callback: Optional[Callable[[str], None]] = 
                 backend=storage.kind,
             )
         )
-        if idx % 1000 == 0:
+        if progress and idx % 1000 == 0:
             progress(f"Built {idx} song records from {uri}")
-    progress(f"Scan complete for {uri}: {len(records)} records in {time.monotonic() - started:.2f}s")
-    return storage, records
+    return records
 
 
 def by_key(records: Iterable[SongRecord]) -> Dict[Tuple[str, str], List[SongRecord]]:

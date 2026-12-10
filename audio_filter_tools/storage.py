@@ -197,6 +197,21 @@ class BaseStorage:
     def relative_for_path(self, path: str) -> str:
         raise NotImplementedError
 
+    def list_tree(self) -> Tuple[List[Tuple[str, int]], List[str]]:
+        """Every file as (path, size in bytes; -1 if unknown) and every sub-folder path.
+
+        Hidden folders (name starting with ".") are not entered.
+        """
+        raise NotImplementedError
+
+    def make_dirs(self, relative_paths: List[str]) -> None:
+        """Create these folders (and their parents); existing ones are fine."""
+        raise NotImplementedError
+
+    def remove_empty_dir(self, relative_path: str) -> bool:
+        """Remove the folder if it is empty. True when it was removed."""
+        raise NotImplementedError
+
 
 class LocalStorage(BaseStorage):
     kind = "local"
@@ -312,6 +327,44 @@ class LocalStorage(BaseStorage):
 
     def relative_for_path(self, path: str) -> str:
         return os.path.relpath(path, self.root).replace(os.sep, "/")
+
+    def list_tree(self) -> Tuple[List[Tuple[str, int]], List[str]]:
+        if not self.root.is_dir():
+            raise StorageError(f"Folder does not exist: {self.root}")
+        started = time.monotonic()
+        files: List[Tuple[str, int]] = []
+        dirs: List[str] = []
+
+        def on_walk_error(exc: OSError) -> None:
+            LOGGER.warning("Cannot read folder, skipped: %s", exc)
+
+        for dirpath, dirnames, filenames in os.walk(self.root, onerror=on_walk_error):
+            dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+            dirs.extend(os.path.join(dirpath, d) for d in dirnames)
+            for file_name in filenames:
+                path = os.path.join(dirpath, file_name)
+                try:
+                    size = fs_call(os.path.getsize, path)
+                except OSError:
+                    size = -1
+                files.append((path, size))
+        LOGGER.info(
+            "Local tree scan: %s files, %s folders under %s in %.2fs",
+            len(files), len(dirs), self.root, time.monotonic() - started,
+        )
+        return files, dirs
+
+    def make_dirs(self, relative_paths: List[str]) -> None:
+        for relative_path in relative_paths:
+            fs_call(os.makedirs, self.absolute_for_relative(relative_path), exist_ok=True)
+
+    def remove_empty_dir(self, relative_path: str) -> bool:
+        try:
+            fs_call(os.rmdir, self.absolute_for_relative(relative_path))
+        except OSError:
+            return False
+        LOGGER.info("Removed empty local folder: %s", relative_path)
+        return True
 
 
 class AdbStorage(BaseStorage):
@@ -529,6 +582,50 @@ class AdbStorage(BaseStorage):
     def relative_for_path(self, path: str) -> str:
         rel = posixpath.relpath(path, self.root)
         return "." if rel == "." else rel
+
+    def list_tree(self) -> Tuple[List[Tuple[str, int]], List[str]]:
+        state = self._run("get-state", timeout=ADB_STATE_TIMEOUT_SECONDS).strip()
+        LOGGER.info("ADB device state: %s", state)
+        root = shlex.quote(self.root)
+        started = time.monotonic()
+        # Hidden folders (.thumbnails and the like) are pruned, as on local folders.
+        prune = f"find {root} -mindepth 1 -type d -name '.*' -prune -o"
+        dir_output = self._run("shell", f"{prune} -type d -print")
+        file_output = self._run("shell", f"{prune} -type f -exec stat -c '%s %n' {{}} +")
+        dirs = [line.rstrip("\r") for line in dir_output.splitlines() if line.strip()]
+        files: List[Tuple[str, int]] = []
+        for line in file_output.splitlines():
+            line = line.rstrip("\r")
+            size, _, path = line.partition(" ")
+            if path and size.isdigit():
+                files.append((path, int(size)))
+        LOGGER.info(
+            "ADB tree scan: %s files, %s folders under %s in %.2fs",
+            len(files), len(dirs), self.root, time.monotonic() - started,
+        )
+        return files, dirs
+
+    def make_dirs(self, relative_paths: List[str]) -> None:
+        # One adb round trip per batch instead of one per folder.
+        batch: List[str] = []
+        length = 0
+        for relative_path in relative_paths:
+            quoted = shlex.quote(self.absolute_for_relative(relative_path))
+            if batch and length + len(quoted) > ADB_HEAD_SCRIPT_CHARS:
+                self._run("shell", "mkdir -p " + " ".join(batch))
+                batch, length = [], 0
+            batch.append(quoted)
+            length += len(quoted) + 1
+        if batch:
+            self._run("shell", "mkdir -p " + " ".join(batch))
+
+    def remove_empty_dir(self, relative_path: str) -> bool:
+        quoted = shlex.quote(self.absolute_for_relative(relative_path))
+        output = self._run("shell", f"if rmdir {quoted} 2>/dev/null; then echo removed; fi")
+        removed = output.strip() == "removed"
+        if removed:
+            LOGGER.info("Removed empty ADB folder: %s", relative_path)
+        return removed
 
 
 def storage_from_uri(uri: str) -> BaseStorage:

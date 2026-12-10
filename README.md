@@ -7,8 +7,15 @@ PyQt5 desktop utility for cross-platform song synchronization and merge workflow
 - Windows and Ubuntu; English UI with a light theme and 14px text (design: `docs/design/song_sync_redesign.svg`).
 - **Song Sync**: compare Folder A and Folder B.
   - Folder cards show what each side is (phone/ADB, network share, local folder), its song count and whether it is writable. ⇄ swaps the sides.
-  - **Compare** drop-down: *Names only* (artist + title from the file name) or *Tag info*, which also compares the embedded cover image and lyrics of every song on both sides (title, artist, album and other tags are ignored). After the scan you get a summary of what differs; songs whose cover or lyrics differ are listed as "Tags differ", and selecting one shows its A and B cover and lyrics side by side. **Sync tags A → B / B → A** copies the cover and lyrics of the ticked songs across; no other tag and no audio is changed.
+  - **Compare** drop-down: *Names only* (artist + title from the file name), *Folder structure* (see below) or *Tag info*, which also compares the embedded cover image and lyrics of every song on both sides (title, artist, album and other tags are ignored). After the scan you get a summary of what differs; songs whose cover or lyrics differ are listed as "Tags differ", and selecting one shows its A and B cover and lyrics side by side. **Sync tags A → B / B → A** copies the cover and lyrics of the ticked songs across; no other tag and no audio is changed.
   - Summary tiles (only on A / only on B / differ / same) filter the table when clicked; search by artist, title or folder; tick the songs you want.
+  - *Folder structure* makes Folder B a mirror of Folder A (A is the master and is never changed). "Mirror N to B →" gives B every sub-folder of A, empty ones included, and every file of A at the same place:
+    - songs missing on B are copied;
+    - songs B has in another folder (same song, format and size) are moved there on B instead of copied again ("Wrong place");
+    - songs at the same place with a different file size are replaced by A's copy ("Changed");
+    - covers, lyrics and other non-audio files are copied or updated as well;
+    - songs only on B are listed unticked and deleted only when you tick them; other files only on B are left alone;
+    - folders left empty on B are removed. Upper/lower case in paths is ignored, so a phone and a Windows or Samba folder compare the same way; hidden folders (such as `.thumbnails`) are skipped.
   - "Copy N to B →", "← Copy N to A" and a Delete… menu. Each row shows Copied / Copying / Failed (with the reason) / Waiting.
 - **Merge folders**: merge up to five folders into one, skipping songs the target already has.
 - **Clean up folder**: delete numbered copies such as `(1)` and duplicate songs (keeping `.opus` first), and strip leading track numbers. Shows the counts and asks before changing anything.

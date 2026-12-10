@@ -6,6 +6,8 @@ SIDE_B = "#d98a1c"
 SIDE_B_SOFT = "#fdf1de"
 DIFF = "#7a4fd6"
 DIFF_SOFT = "#f0eafd"
+MOVE = "#0e8a8a"
+MOVE_SOFT = "#e0f4f4"
 OK = "#1f9d61"
 ERROR = "#c23b3b"
 ERROR_SOFT = "#fdf0f0"
@@ -16,7 +18,13 @@ BACKGROUND = "#f7f8fa"
 MONO = 'Consolas, "DejaVu Sans Mono", "Courier New", monospace'
 
 # (text colour, background) per table group and per folder kind.
-GROUP_COLORS = {"a": (ACCENT, ACCENT_SOFT), "b": (SIDE_B, SIDE_B_SOFT), "diff": (DIFF, DIFF_SOFT)}
+GROUP_COLORS = {
+    "a": (ACCENT, ACCENT_SOFT),
+    "b": (SIDE_B, SIDE_B_SOFT),
+    "diff": (DIFF, DIFF_SOFT),
+    "move": (MOVE, MOVE_SOFT),  # Folder structure mode: on B, in another folder
+    "changed": (DIFF, DIFF_SOFT),  # Folder structure mode: same place, different file
+}
 KIND_COLORS = {"adb": (ACCENT, ACCENT_SOFT), "network": ("#b06d0c", SIDE_B_SOFT), "local": ("#4b5563", "#e9edf3")}
 
 # Buttons only get padding, never fixed widths, so Qt sizes them to their text.

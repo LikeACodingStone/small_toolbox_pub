@@ -36,7 +36,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from . import theme
+from . import mirror, theme
 from .config import INSTALLED_DIR, LOG_DIR
 from .control import JobControl
 from .jobs import JobBridge, start_job
@@ -82,11 +82,15 @@ LOGGER = logging.getLogger(__name__)
 COMPARE_MODES = [
     ("tags", "Tag info", "Also compare the cover image and lyrics of songs on both sides"),
     ("names", "Names only", "Compare only the artist + title in the file name"),
+    ("folders", "Folder structure", "Make B a mirror of A: the same sub-folders and the same files at the same place"),
 ]
 MODE_NOTES = {
     "names": "Songs match when the artist + title in the file name are the same, whatever the folder or format.",
     "tags": "Also compares the cover image and lyrics of every song on both sides (other tags are ignored) "
     "and lists the ones that differ. Sync copies the cover and lyrics across; nothing else is changed.",
+    "folders": "A is the master: B gets every sub-folder and file of A at the same place. Songs B has in another "
+    "folder are moved, changed files are replaced, covers, lyrics and other files are copied too. "
+    "Songs only on B are deleted only when you tick them. A is never changed.",
 }
 OLD_MODE_NAMES = {"all": "tags"}
 
@@ -106,10 +110,31 @@ class ScanResult:
     b_only: list = field(default_factory=list)
     differences: list = field(default_factory=list)
     same: int = 0
+    plan: object = None  # mirror.MirrorPlan in Folder structure mode
+    other_files: list = field(default_factory=list)  # mirror.OtherFile still to copy
+    new_dirs: list = field(default_factory=list)  # folders still to create on B
 
 
 def songs(count: int) -> str:
     return f"{count:,} song" if count == 1 else f"{count:,} songs"
+
+
+def plural(count: int, word: str) -> str:
+    return f"{count:,} {word}" if count == 1 else f"{count:,} {word}s"
+
+
+def size_text(size: int) -> str:
+    if size < 0:
+        return "?"
+    if size < 1024:
+        return f"{size} bytes"
+    if size < 1024 * 1024:
+        return f"{size / 1024:.0f} KB"
+    return f"{size / (1024 * 1024):.1f} MB"
+
+
+def mirror_folder(relative_path: str) -> str:
+    return relative_path.rsplit("/", 1)[0] if "/" in relative_path else ""
 
 
 class DeviceBridge(QObject):
@@ -210,8 +235,11 @@ class MainWindow(QMainWindow):
         self.tile_a = SummaryTile("a", theme.ACCENT, "only on A")
         self.tile_b = SummaryTile("b", theme.SIDE_B, "only on B")
         self.tile_diff = SummaryTile("diff", theme.DIFF, "on both, tags differ")
+        self.tile_move = SummaryTile("move", theme.MOVE, "on B, in another folder")
+        self.tile_changed = SummaryTile("changed", theme.DIFF, "same place, file differs")
         self.tile_same = SummaryTile("same", theme.TEXT, "on both · hidden", clickable=False)
-        for tile in (self.tile_a, self.tile_b, self.tile_diff, self.tile_same):
+        self.group_tiles = (self.tile_a, self.tile_move, self.tile_changed, self.tile_b, self.tile_diff)
+        for tile in (self.tile_a, self.tile_move, self.tile_changed, self.tile_b, self.tile_diff, self.tile_same):
             tiles.addWidget(tile)
             tile.clicked.connect(self.toggle_group_filter)
         tiles.addStretch(1)
@@ -225,7 +253,8 @@ class MainWindow(QMainWindow):
         self.compare_combo.setToolTip(
             "Tag info: songs on both sides are also compared by cover image and lyrics (other tags are ignored);\n"
             "the ones that differ are listed and their cover and lyrics can be synced to the other side.\n"
-            "Names only: a song is the same when the artist + title in the file name match."
+            "Names only: a song is the same when the artist + title in the file name match.\n"
+            "Folder structure: make B a mirror of A (same sub-folders, same files at the same place)."
         )
         self.compare_combo.currentIndexChanged.connect(self.on_compare_mode_changed)
         compare_box.addWidget(self.compare_combo)
@@ -246,6 +275,9 @@ class MainWindow(QMainWindow):
         actions.addWidget(self.select_all)
         self.selected_label = label("", "Muted")
         actions.addWidget(self.selected_label)
+        self.other_label = label("", "Muted")
+        self.other_label.setToolTip("Covers, lyrics and other non-audio files are mirrored too; they are not listed")
+        actions.addWidget(self.other_label)
         actions.addStretch(1)
         self.copy_to_b = QPushButton()
         self.copy_to_b.setObjectName("Primary")
@@ -266,7 +298,12 @@ class MainWindow(QMainWindow):
         self.tags_to_a = QPushButton()
         self.tags_to_a.setToolTip("Copy the cover image and lyrics of the ticked B songs onto A")
         self.tags_to_a.clicked.connect(lambda: self.start_tag_sync("ba"))
-        for button in (self.copy_to_b, self.copy_to_a, self.delete_button):
+        self.mirror_button = QPushButton()
+        self.mirror_button.setObjectName("Primary")
+        self.mirror_button.setToolTip("Make B the same as A: create folders, copy, move and replace the ticked songs, "
+                                      "copy other files, delete ticked B-only songs")
+        self.mirror_button.clicked.connect(self.start_mirror)
+        for button in (self.copy_to_b, self.copy_to_a, self.delete_button, self.mirror_button):
             actions.addWidget(button)
         layout.addLayout(actions)
 
@@ -293,7 +330,7 @@ class MainWindow(QMainWindow):
         header.setStretchLastSection(False)
         for column, mode, width in (
             (COL_CHECK, QHeaderView.Fixed, 38),
-            (COL_SIDE, QHeaderView.Fixed, 96),
+            (COL_SIDE, QHeaderView.Fixed, 110),
             (COL_ARTIST, QHeaderView.Stretch, 0),
             (COL_TITLE, QHeaderView.Stretch, 0),
             (COL_FOLDER, QHeaderView.Stretch, 0),
@@ -552,7 +589,9 @@ class MainWindow(QMainWindow):
 
     def on_compare_mode_changed(self) -> None:
         self.mode_note.setText(MODE_NOTES[self.compare_mode()])
-        if self.scan and self.scan.mode != self.compare_mode():
+        if self.scan is None:
+            self.clear_scan_results()  # shows the tiles and buttons of the new mode
+        elif self.scan.mode != self.compare_mode():
             self.clear_scan_results()
             self.show_log("Compare mode changed: scan again to see the new result.", "warn", persist=False)
 
@@ -570,12 +609,23 @@ class MainWindow(QMainWindow):
         self.scan = None
         self.model.clear()
         self.proxy.set_group(None)
-        for tile in (self.tile_a, self.tile_b, self.tile_diff, self.tile_same):
+        for tile in (*self.group_tiles, self.tile_same):
             tile.set_value(None)
             tile.set_selected(False)
         tags = self.compare_mode() == "tags"
+        folders = self.compare_mode() == "folders"
         self.tile_diff.setVisible(tags)
-        self.tile_same.caption.setText("same tags on both · hidden" if tags else "on both · hidden")
+        self.tile_move.setVisible(folders)
+        self.tile_changed.setVisible(folders)
+        for button in (self.copy_to_b, self.copy_to_a, self.delete_button):
+            button.setVisible(not folders)
+        self.mirror_button.setVisible(folders)
+        self.other_label.setText("")
+        self.tile_a.caption.setText("only on A · copy to B" if folders else "only on A")
+        self.tile_b.caption.setText("only on B · not in A" if folders else "only on B")
+        self.tile_same.caption.setText(
+            "same tags on both · hidden" if tags else "same place · hidden" if folders else "on both · hidden"
+        )
         self.tags_to_b.setVisible(tags)
         self.tags_to_a.setVisible(tags)
         self.tag_panel.setVisible(tags)
@@ -594,6 +644,9 @@ class MainWindow(QMainWindow):
         self.card_a.refresh_location(resolve=True)
         self.card_b.refresh_location(resolve=True)
         LOGGER.info("Scan Differences clicked: A=%s, B=%s, mode=%s", a_uri, b_uri, mode)
+        if mode == "folders":
+            self.run_job("Scanning", lambda ctx: self._scan_folders_job(ctx, a_uri, b_uri), self._scan_finished)
+            return
 
         def job(ctx):
             result = ScanResult(mode=mode)
@@ -638,7 +691,47 @@ class MainWindow(QMainWindow):
 
         self.run_job("Scanning", job, self._scan_finished)
 
+    @staticmethod
+    def _scan_folders_job(ctx, a_uri: str, b_uri: str) -> ScanResult:
+        """Folder structure mode: list every file and folder of both sides and plan the mirror."""
+        result = ScanResult(mode="folders")
+        trees = {}
+        for side, uri in (("a", a_uri), ("b", b_uri)):
+            letter = side.upper()
+            ctx.phase(f"Scanning folder {letter}")
+            ctx.progress(0, 0)
+            ctx.log(f"Scanning folder {letter} (all files and folders): {uri}")
+            started = time.monotonic()
+            tree = mirror.scan_tree(uri, ctx.ui)
+            ctx.check()
+            write_error = None
+            try:
+                tree.storage.check_writable()
+            except StorageError as exc:
+                write_error = str(exc)
+                ctx.log(f"Folder {letter} is read-only: {write_error.splitlines()[0]}", "warn")
+            trees[side] = tree
+            setattr(result, f"{side}_storage", tree.storage)
+            setattr(result, f"{side}_records", tree.records)
+            setattr(result, f"{side}_seconds", time.monotonic() - started)
+            setattr(result, f"{side}_write_error", write_error)
+        problem = mirror.nested_error(result.a_storage, result.b_storage)
+        if problem:
+            raise StorageError(problem)
+        ctx.phase("Comparing folder structure")
+        plan = mirror.plan_mirror(trees["a"], trees["b"])
+        result.plan = plan
+        result.a_only = [record for record, _ in plan.copies]
+        result.b_only = plan.b_only
+        result.same = plan.same
+        result.other_files = list(plan.others)
+        result.new_dirs = list(plan.new_dirs)
+        return result
+
     def _scan_finished(self, result: ScanResult) -> None:
+        if result.mode == "folders":
+            self._folders_scan_finished(result)
+            return
         self.scan = result
         self.card_a.set_results(len(result.a_records), result.a_seconds, result.a_write_error)
         self.card_b.set_results(len(result.b_records), result.b_seconds, result.b_write_error)
@@ -673,6 +766,70 @@ class MainWindow(QMainWindow):
         self.show_log(summary, "ok")
         if result.mode == "tags" and result.differences:
             self.remind_tag_differences(result.differences)
+
+    def _folders_scan_finished(self, result: ScanResult) -> None:
+        self.scan = result
+        plan = result.plan
+        self.card_a.set_results(len(result.a_records), result.a_seconds, result.a_write_error)
+        self.card_b.set_results(len(result.b_records), result.b_seconds, result.b_write_error)
+        self.tile_a.set_value(len(plan.copies))
+        self.tile_move.set_value(len(plan.moves))
+        self.tile_changed.set_value(len(plan.changes))
+        self.tile_b.set_value(len(plan.b_only))
+        self.tile_same.set_value(plan.same)
+        rows = [SongRow("a", record, payload=target, status="Copy to B", tooltip=f"A: {record.path}\nTo B: {target}")
+                for record, target in plan.copies]
+        rows += [
+            SongRow(
+                "move",
+                move.record,
+                other=move.source,
+                folder=f"{move.record.relative_folder or '(top)'}  →  {mirror_folder(move.target) or '(top)'}",
+                status="Move on B",
+                tooltip=f"Now on B: {move.record.relative_path}\nMove to: {move.target}",
+                payload=move,
+            )
+            for move in plan.moves
+        ]
+        rows += [
+            SongRow(
+                "changed",
+                change.record,
+                other=change.source,
+                status=f"A {size_text(change.a_size)} · B {size_text(change.b_size)}",
+                tooltip=f"Replace B with A\nA: {change.source.path}\nB: {change.record.path}",
+                payload=change,
+            )
+            for change in plan.changes
+        ]
+        # Deleting is never the default: B-only songs are only deleted when ticked.
+        rows += [SongRow("b", record, checked=False, status="Not in A") for record in plan.b_only]
+        self.model.set_rows(rows)
+        self.other_label.setText(self._other_files_text())
+        summary = (
+            f"Scan complete: {len(plan.copies):,} to copy, {len(plan.moves):,} in another folder on B, "
+            f"{len(plan.changes):,} changed, {len(plan.b_only):,} only on B, {plan.same:,} already in place; "
+            f"other files: {plan.other_copies:,} to copy, {plan.other_updates:,} to update; "
+            f"{len(plan.new_dirs):,} folders to create"
+        )
+        if plan.b_only_others:
+            summary += f"; {plan.b_only_others:,} other files only on B are left alone"
+        self.progress.finish(
+            f"Scan complete: {len(plan.copies):,} to copy, {len(plan.moves):,} to move, {len(plan.changes):,} changed, "
+            f"{len(plan.b_only):,} only on B, {plan.same:,} in place (details in the log)"
+        )
+        self.show_log(summary, "ok")
+
+    def _other_files_text(self) -> str:
+        scan = self.scan
+        if not scan or scan.mode != "folders":
+            return ""
+        parts = []
+        if scan.other_files:
+            parts.append(f"+ {len(scan.other_files):,} other files")
+        if scan.new_dirs:
+            parts.append(f"{len(scan.new_dirs):,} new folders")
+        return " · ".join(parts)
 
     def remind_tag_differences(self, differences) -> None:
         counts = Counter(label for diff in differences for label in diff.labels)
@@ -712,7 +869,7 @@ class MainWindow(QMainWindow):
     def toggle_group_filter(self, group: str) -> None:
         group = None if self.proxy.group == group else group
         self.proxy.set_group(group)
-        for tile in (self.tile_a, self.tile_b, self.tile_diff):
+        for tile in self.group_tiles:
             tile.set_selected(tile.group == group)
         self.refresh_actions()
 
@@ -750,6 +907,10 @@ class MainWindow(QMainWindow):
         self.delete_a_action.setEnabled(a_pending > 0)
         self.delete_b_action.setEnabled(b_pending > 0)
         self.delete_button.setEnabled(ready and (a_pending > 0 or b_pending > 0))
+        mirror_rows = sum(1 for row in rows if row.pending)
+        mirror_extra = len(self.scan.other_files) + len(self.scan.new_dirs) if self.scan and self.scan.mode == "folders" else 0
+        self.mirror_button.setText(f"Mirror {mirror_rows:,} to B  →" if mirror_rows or not mirror_extra else "Mirror to B  →")
+        self.mirror_button.setEnabled(ready and (mirror_rows > 0 or mirror_extra > 0))
         self.selected_label.setText(f"{selected:,} of {checkable:,} selected" if checkable else "")
         visible = [self.model.rows[n] for n in self.visible_rows()] if rows else []
         visible_checkable = [row for row in visible if row.checkable]
@@ -861,6 +1022,90 @@ class MainWindow(QMainWindow):
 
         self.run_job(title, func, on_done, on_item=on_item)
         self.progress.set_progress(0, total)
+
+    def start_mirror(self) -> None:
+        scan = self.scan
+        if not scan or scan.mode != "folders" or self.job:
+            return
+        if scan.b_write_error:
+            QMessageBox.warning(self, "Folder B is read-only", scan.b_write_error)
+            return
+        rows = [number for number, row in enumerate(self.model.rows) if row.pending]
+        count = Counter(self.model.rows[number].group for number in rows)
+        updates = sum(1 for item in scan.other_files if item.update)
+        lines = [
+            text
+            for value, text in (
+                (count["a"], f"• copy {songs(count['a'])} from A"),
+                (count["move"], f"• move {songs(count['move'])} to the same folder as on A"),
+                (count["changed"], f"• replace {songs(count['changed'])} with A's version (different file size)"),
+                (len(scan.other_files) - updates,
+                 f"• copy {plural(len(scan.other_files) - updates, 'other file')} (covers, lyrics, …)"),
+                (updates, f"• update {plural(updates, 'other file')} (different from A)"),
+                (len(scan.new_dirs), f"• create {plural(len(scan.new_dirs), 'folder')}"),
+                (count["b"], f"• DELETE {songs(count['b'])} not in A (cannot be undone)"),
+            )
+            if value
+        ]
+        if not lines:
+            return
+        message = "Make Folder B the same as Folder A?\n\nOn B this will:\n" + "\n".join(lines) + "\n\nFolder A is not changed."
+        if self.confirm("Mirror A → B", message, danger=bool(count["b"])):
+            self._run_mirror(rows, list(scan.other_files), list(scan.new_dirs))
+
+    def _run_mirror(self, row_numbers: List[int], others: list, new_dirs: list) -> None:
+        scan = self.scan
+        plan = scan.plan
+        groups = {group: [self.model.rows[n] for n in row_numbers if self.model.rows[n].group == group]
+                  for group in ("a", "move", "changed", "b")}
+        tasks = mirror.build_tasks(
+            plan,
+            moves=[row.payload for row in groups["move"]],
+            copies=[(row.record, row.payload) for row in groups["a"]],
+            changes=[row.payload for row in groups["changed"]],
+            deletes=[row.record for row in groups["b"]],
+            others=others,
+        )
+        for number in row_numbers:
+            self.model.set_state(number, "waiting", "Waiting")
+        running = {"copy": "Copying…", "move": "Moving…", "replace": "Replacing…", "delete": "Deleting…"}
+        finished = {"copy": "✓ Copied", "move": "✓ Moved", "replace": "✓ Replaced", "delete": "✓ Deleted"}
+
+        def on_item(task, state: str, error: str) -> None:
+            number = self.model.find(task.group, task.record.path)
+            if number is None:
+                return
+            if state == "running":
+                self.model.set_state(number, "running", running[task.kind])
+            elif state == "done":
+                self.model.set_state(number, "done", finished[task.kind])
+            else:
+                self.model.set_state(number, "failed", f"✕ {short_reason(error)}", error)
+
+        def job(ctx):
+            ctx.phase("Mirroring A → B")
+            return mirror.run_mirror(
+                tasks, new_dirs, plan.a_dir_keys, scan.a_storage, scan.b_storage,
+                ctx.log, ctx.control, ctx.item, ctx.progress,
+            )
+
+        def on_done(result) -> None:
+            if result.folders_created:
+                scan.new_dirs = []
+            done_others = {task.source_path for task in result.completed if task.kind == "other"}
+            scan.other_files = [item for item in scan.other_files if item.entry.path not in done_others]
+            summary = result.summary()
+            self.other_label.setText(self._other_files_text())
+            self.show_log(summary, "warn" if result.failed else "ok", persist=False)
+            failed_rows = [number for number in row_numbers if self.model.rows[number].state == "failed"]
+            failed_others = [item for item in others if item.entry.path not in done_others]
+            if result.failed:
+                self.retry_action = lambda: self._run_mirror(failed_rows, failed_others, scan.new_dirs)
+            self.progress.finish(summary, len(result.failed), can_retry=bool(result.failed))
+            self.refresh_actions()
+
+        self.run_job("Mirroring A → B", job, on_done, on_item=on_item)
+        self.progress.set_progress(0, len(tasks))
 
     def _mark_tags_synced(self, number: int, a_to_b: bool) -> None:
         """After a tag sync both sides hold the source's values: show that in the side-by-side panel."""
@@ -1086,12 +1331,22 @@ Song Sync
      A and B values side by side. "Sync tags A → B" / "Sync tags B → A" (under that
      panel) copies the cover and lyrics of the ticked songs across. This reads every matched song's
      tags, so the scan is slower, especially from a phone.
+   - Folder structure: make B a mirror of A. A is the master and is never changed.
+     After "Mirror to B" B has every sub-folder of A (empty ones too) and every file of A
+     at the same place: songs missing on B are copied, songs B has in another folder
+     ("Wrong place": same song, format and size) are moved there on B, songs at the same
+     place with a different file size ("Changed") are replaced by A's file, and covers,
+     lyrics and other non-audio files are copied or updated too (they are not listed).
+     Songs only on B are listed unticked and deleted only when you tick them; other
+     files only on B are left alone. Folders left empty on B are removed.
+     Upper/lower case in paths is ignored, and hidden folders are skipped.
 2. Click Scan differences. The cards show the song count and whether each side is
    writable; the tiles show how many songs are only on A, only on B, or differ.
    Click a tile to show only those songs.
 3. Untick songs you do not want, or filter by artist, title or folder.
 4. Click "Copy N to B →" or "← Copy N to A". Delete… removes the selected songs that
-   exist on one side only, after you confirm.
+   exist on one side only, after you confirm. In Folder structure mode click
+   "Mirror N to B →" instead; it lists what it will do and asks first.
 5. The Status column shows each song's result. If some fail, the reason is shown in
    the row (hover for details) and "Retry failed" runs them again.
    Pause and Cancel stop after the current file; the window stays usable.
