@@ -100,7 +100,10 @@ final class Documents {
         if (!"file".equals(target.getScheme()) && name.equals(name(source.uri())) && Objects.equals(source.uri().getAuthority(), target.getAuthority())) {
             try {
                 Uri moved = DocumentsContract.moveDocument(resolver,source.uri(),Uri.parse(source.parent),target);
-                if (moved != null) return moved;
+                // The provider builds the result on the source's tree grant; when the target is under
+                // another grant (classify folder outside the music folder) that URI is unreadable.
+                if (moved != null) return DocumentsContract.isTreeUri(target)
+                        ? DocumentsContract.buildDocumentUriUsingTree(target, DocumentsContract.getDocumentId(moved)) : moved;
             } catch (UnsupportedOperationException | IllegalArgumentException | SecurityException ignored) {
                 // Providers without move support use the checked copy/delete fallback.
             }

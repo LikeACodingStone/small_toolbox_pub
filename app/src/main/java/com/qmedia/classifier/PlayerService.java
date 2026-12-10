@@ -16,6 +16,9 @@ public final class PlayerService extends Service {
     public static final String[] GENRES={"other","rockPOP","blues","country","chinese","punk","hardrock","jPop","solo","metal"};
     private static final String CHANNEL="playback";
     private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
+    /** File moves (classify, restore move) run here so playback and the UI never wait on them; one at a time, in order. */
+    private final ExecutorService io=Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.atomic.AtomicInteger moving=new java.util.concurrent.atomic.AtomicInteger();
     private final Handler main=new Handler(Looper.getMainLooper());
     public interface Listener { void changed(State state); }
     private volatile Listener listener;
@@ -97,7 +100,11 @@ public final class PlayerService extends Service {
         return START_NOT_STICKY;
     }
     public void listen(Listener value){listener=value;if(value!=null)value.changed(snapshot);}
-    private void run(Task task){worker.execute(()->{try{task.execute();}catch(Exception e){log="Error: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage());}finally{busy=false;publish(true);}});}
+    private void run(Task task){
+        try{worker.execute(()->{try{task.execute();}catch(Exception e){log="Error: "+message(e);}finally{busy=false;publish(true);}});}
+        catch(RejectedExecutionException stopped){/* service is shutting down */}
+    }
+    private static String message(Exception e){return e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();}
     private Track find(String uri){for(Track t:tracks)if(t.uri.equals(uri))return t;return null;}
     public void open(String source){run(()->openInternal(source));}
     private String classifyId(){return classifyDir.isEmpty()?null:Documents.documentId(docs.root(Uri.parse(classifyDir)));}
@@ -194,48 +201,83 @@ public final class PlayerService extends Service {
     public void mode(String value){run(()->{mode=value;store.set("mode",mode);log=mode.equals("SEQ")?"Sequential mode":"Random mode";});}
     public void volume(int delta){run(()->{volume=Math.max(0,Math.min(100,volume+delta));store.set("volume",Integer.toString(volume));if(player!=null)player.setVolume(volume/100f,volume/100f);log="Volume "+volume+"%";});}
     private void forget(Track track){tracks.removeIf(t->t.uri.equals(track.uri));queue.remove(track.uri);saveQueue();}
+    /** Take the tracks off the play list at once; the files are moved on the io thread in the background. */
     public void classify(String genre){run(()->{
         if(!Arrays.asList(GENRES).contains(genre))return;
         if(current==null||find(current.uri)==null){log=classified?"Track already classified":"Current track unavailable";return;}
         if(classifyDir.isEmpty()){log="Tap CLASSIFY to choose the classify folder first";return;}
-        busy=true;publish(true);
         int index=tracks.indexOf(current);List<String> order=new ArrayList<>();for(int i=1;i<tracks.size();i++)order.add(tracks.get((index+i)%tracks.size()).uri);
         // Scope SINGER: also move every other unclassified track by the same singer. Scope ONE: this file only.
-        String singer=current.singer();List<Track> sameSinger=new ArrayList<>();
-        if(scope.equals("SINGER")&&!singer.isEmpty())for(Track t:tracks)if(!t.uri.equals(current.uri)&&singer.equals(t.singer()))sameSinger.add(t);
-        Uri target=docs.directory(docs.root(Uri.parse(classifyDir)),genre);
-        long batch=System.currentTimeMillis();
-        moveRecorded(current,target,batch,genre);
-        int moved=1,errors=0;
-        for(Track t:sameSinger){try{moveRecorded(t,target,batch,genre);moved++;}catch(Exception e){errors++;}}
-        store.pruneMoves(root);
+        String singer=current.singer();List<Track> batch=new ArrayList<>();batch.add(current);
+        if(scope.equals("SINGER")&&!singer.isEmpty())for(Track t:tracks)if(!t.uri.equals(current.uri)&&singer.equals(t.singer()))batch.add(t);
+        for(Track t:batch)forget(t);
         order.removeIf(u->find(u)==null);
         successors.clear();successors.addAll(order);classified=true;
-        log="Moved "+(moved>1?moved+" tracks by "+current.name.substring(0,current.name.indexOf(" - ")).trim():"1 track")+" to "+genre+(errors>0?" ("+errors+" failed)":"")+" · Still "+(player!=null&&player.isPlaying()?"playing":"paused");
+        String what=batch.size()>1?batch.size()+" tracks by "+current.name.substring(0,current.name.indexOf(" - ")).trim():"1 track";
+        final String r=root,dir=classifyDir;final long id=System.currentTimeMillis();
+        moving.addAndGet(batch.size());
+        log="Moving "+what+" to "+genre+"… · Still "+(player!=null&&player.isPlaying()?"playing":"paused");
+        io.execute(()->moveBatch(r,dir,genre,id,batch,what));
     });}
-    private void moveRecorded(Track track,Uri target,long batch,String genre)throws Exception{
-        Uri moved=docs.move(track,target);
-        forget(track);
-        try{store.addMove(root,batch,genre,track,new Track(moved.toString(),target.toString(),docs.name(moved)));}catch(Exception ignored){/* the move stands; it just cannot be undone */}
+    /** io thread: move one genre tap's files and record each for RESTORE MOVE, then report back on the worker. */
+    private void moveBatch(String r,String dir,String genre,long id,List<Track> batch,String what){
+        List<Track> failedMoves=new ArrayList<>();int unrecorded=0;String error=null;Uri target=null;
+        for(int i=0;i<batch.size();i++){
+            Track t=batch.get(i);
+            try{
+                if(target==null)target=docs.directory(docs.root(Uri.parse(dir)),genre);
+                Uri moved=docs.move(t,target);
+                try{store.addMove(r,id,genre,t,new Track(moved.toString(),target.toString(),nameOr(moved,t.name)));}catch(Exception e){unrecorded++;}
+            }catch(Exception e){failedMoves.add(t);if(error==null)error=message(e);}
+            finally{moving.decrementAndGet();}
+            if(batch.size()>1&&i<batch.size()-1){int done=i+1;run(()->log="Moving to "+genre+": "+done+"/"+batch.size()+"…");}
+        }
+        try{store.pruneMoves(r);}catch(Exception ignored){}
+        int moved=batch.size()-failedMoves.size(),lost=unrecorded;String firstError=error;
+        run(()->{
+            if(r.equals(root)&&!failedMoves.isEmpty()){
+                // Failed files stay in the music folder: put them back on the play list.
+                for(Track t:failedMoves)if(find(t.uri)==null){tracks.add(t);if(current==null||!current.uri.equals(t.uri))queue.add(t.uri);}
+                if(current!=null&&failedMoves.stream().anyMatch(t->t.uri.equals(current.uri))){classified=false;successors.clear();}
+                tracks.sort(Comparator.comparing(t->t.name.toLowerCase(Locale.ROOT)));saveQueue();
+            }
+            log=(moved==0?"Move to "+genre+" failed: "+firstError
+                :"Moved "+(failedMoves.isEmpty()?what:moved+" of "+batch.size()+" tracks")+" to "+genre+(failedMoves.isEmpty()?"":" ("+failedMoves.size()+" failed: "+firstError+")"))
+                +(lost>0?" · "+lost+" cannot be restored":"");
+        });
     }
+    private String nameOr(Uri uri,String fallback){try{return docs.name(uri);}catch(Exception e){return fallback;}}
     /** RESTORE MOVE: return the files of the latest genre tap (one song or a whole singer) to where they came from. */
     public void restoreMove(){run(()->{
-        List<Store.Moved> batch=store.lastMoves(root);if(batch.isEmpty()){log="Nothing to move back";return;}
-        busy=true;publish(true);
-        int back=0,errors=0;String genre=batch.get(0).genre;
-        for(Store.Moved m:batch){
-            try{
-                Uri result=docs.move(new Track(m.stored.uri,m.stored.parent,m.original.name),Uri.parse(m.original.parent));
-                store.removeMove(m.id);
-                Track restored=new Track(result.toString(),m.original.parent,docs.name(result));
-                boolean playing=current!=null&&current.uri.equals(m.original.uri);
-                if(find(restored.uri)==null){tracks.add(restored);if(!playing)queue.add(restored.uri);}
-                if(playing){current=restored;classified=false;successors.clear();store.set("current:"+root,restored.uri);}
-                back++;
-            }catch(Exception e){errors++;}
-        }
-        tracks.sort(Comparator.comparing(t->t.name.toLowerCase(Locale.ROOT)));saveQueue();
-        log="Moved back "+back+(back==1?" track":" tracks")+" from "+genre+(errors>0?" ("+errors+" failed; tap again to retry)":"");
+        if(root.isEmpty()){log="Nothing to move back";return;}
+        final String r=root;
+        log=moving.get()>0?"Moving back after the current move finishes…":"Moving back…";
+        // Queued behind any pending classify moves, so it undoes the latest tap even if that is still moving.
+        io.execute(()->{
+            List<Store.Moved> batch;
+            try{batch=store.lastMoves(r);}catch(Exception e){run(()->log="Error: "+message(e));return;}
+            if(batch.isEmpty()){run(()->log="Nothing to move back");return;}
+            List<Track> originals=new ArrayList<>(),restored=new ArrayList<>();int errors=0;String error=null;
+            for(Store.Moved m:batch){
+                try{
+                    Uri result=docs.move(new Track(m.stored.uri,m.stored.parent,m.original.name),Uri.parse(m.original.parent));
+                    store.removeMove(m.id);
+                    originals.add(m.original);restored.add(new Track(result.toString(),m.original.parent,nameOr(result,m.original.name)));
+                }catch(Exception e){errors++;if(error==null)error=message(e);}
+            }
+            int failures=errors;String firstError=error,genre=batch.get(0).genre;
+            run(()->{
+                if(r.equals(root)){
+                    for(int i=0;i<restored.size();i++){
+                        Track back=restored.get(i);boolean playing=current!=null&&current.uri.equals(originals.get(i).uri);
+                        if(find(back.uri)==null){tracks.add(back);if(!playing)queue.add(back.uri);}
+                        if(playing){current=back;classified=false;successors.clear();store.set("current:"+root,back.uri);}
+                    }
+                    tracks.sort(Comparator.comparing(t->t.name.toLowerCase(Locale.ROOT)));saveQueue();
+                }
+                log="Moved back "+restored.size()+(restored.size()==1?" track":" tracks")+" from "+genre+(failures>0?" ("+failures+" failed: "+firstError+"; tap again to retry)":"");
+            });
+        });
     });}
     /** Append the deleted file name to classify/cache/YYYY-MM.txt. */
     private String recordDeletion(Track track){
@@ -305,5 +347,8 @@ public final class PlayerService extends Service {
         id=Uri.decode(id);
         return id.startsWith("primary:")?(id.length()>8?id.substring(8):"Internal storage"):id;
     }
-    @Override public void onDestroy(){listener=null;unregisterReceiver(noisy);audio.unregisterAudioDeviceCallback(audioDevices);worker.execute(()->{release();audio.abandonAudioFocusRequest(focus);session.release();store.close();});worker.shutdown();super.onDestroy();}
+    @Override public void onDestroy(){listener=null;unregisterReceiver(noisy);audio.unregisterAudioDeviceCallback(audioDevices);io.shutdown();worker.execute(()->{release();audio.abandonAudioFocusRequest(focus);session.release();
+        // Let a move in progress finish (and be recorded) before the database closes.
+        try{io.awaitTermination(60,TimeUnit.SECONDS);}catch(InterruptedException ignored){}
+        store.close();});worker.shutdown();super.onDestroy();}
 }
