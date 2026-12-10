@@ -56,7 +56,18 @@ Double-click `Start_AudioFilterTools.bat`. It works from a local copy or straigh
 
 ## Ubuntu
 
-Setup:
+Easiest: run the start script from a terminal, or double-click it in the file manager (choose "Run"):
+
+```bash
+./Start_AudioFilterTools.sh
+```
+
+- The first start creates `.venv` in the project folder and installs the packages
+  (`EnvSetup/setup_env.sh`); later starts open the app straight away.
+- It also works through a symlink, e.g. `ln -s "$PWD/Start_AudioFilterTools.sh" ~/bin/audio-filter-tools`.
+- When started without a terminal, errors are shown in a dialog (zenity) and written to `logs/startup.log`.
+
+Manual setup:
 
 ```bash
 chmod +x EnvSetup/setup_env.sh
