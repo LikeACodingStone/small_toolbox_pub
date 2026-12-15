@@ -1,0 +1,19 @@
+# SongSeparator configuration. Edit this file, then run:  ./run.sh
+# Command-line options override these values (see ./run.sh --help).
+
+[input]
+# dir = "/path/to/songs"   # folder with the songs to split (default: SongToTabData/input)
+recursive = true                                # also scan sub-folders
+
+[output]
+# dir = "/path/to/stems"   # one sub-folder per song (default: SongToTabData/stems)
+format = "opus"                                  # opus only (.opus files)
+sample_rate = 24000                              # Hz; opus allows 8000/12000/16000/24000/48000
+bitrate = "96k"                                  # per stem, stereo
+stems = "all"                                    # "all" or e.g. "drums,guitar"
+overwrite = false                                # redo songs that already have output
+
+[model]
+name = "htdemucs_6s"   # 6 stems: drums, bass, vocals, guitar, piano, other
+shifts = 1             # more = slightly better, slower
+device = "auto"        # auto | cuda | cpu

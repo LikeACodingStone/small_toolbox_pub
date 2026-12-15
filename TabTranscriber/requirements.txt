@@ -1,0 +1,10 @@
+basic-pitch      # install with --no-deps (avoids tensorflow); the ONNX model is used
+onnxruntime
+resampy
+mir_eval
+scikit-learn
+librosa
+pretty_midi
+pyguitarpro
+soundfile
+setuptools

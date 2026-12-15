@@ -1,0 +1,79 @@
+#!/bin/bash
+# SongToTab: one entry point for the whole song -> stems -> guitar tab pipeline.
+#
+#   ./tab status                      what is configured, what is done, what is missing
+#   ./tab separate [songs] [opts]     songs -> stems (opts go to SongSeparator/run.sh)
+#   ./tab transcribe <song> [opts]    one song's guitar stem -> .mid + .gp5 draft
+#   ./tab transcribe --all            every separated song that has no tab yet
+#   ./tab no-guitar                   backing tracks without guitar (remove_guitar.py)
+#
+# <song> is the folder name under SongToTabData/stems (a unique part of it is enough).
+# Generated files go to SongToTabData (override with SONGTOTAB_DATA). Nothing is overwritten: finished songs are skipped.
+set -e
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SEP="$ROOT/SongSeparator"
+TAB="$ROOT/TabTranscriber"
+export SONGTOTAB_DATA="${SONGTOTAB_DATA:-$ROOT/SongToTabData}"   # all generated files live here, not in the project
+export PYTHONDONTWRITEBYTECODE=1
+DATA="$SONGTOTAB_DATA"
+STEMS="$DATA/stems"
+TABS="$DATA/tabs"
+
+cfg_input() { local d; d="$(sed -n 's/^dir *= *"\([^"]*\)".*/\1/p' "$SEP/config.toml" | head -1)"; echo "${d:-$DATA/input}"; }
+
+transcribe_one() {   # $1 = song folder name, rest = transcribe_v2.py options
+  local song="$1"; shift
+  local dir="$STEMS/$song"
+  [ -f "$dir/guitar.opus" ] || { echo "no guitar stem: $dir" >&2; return 1; }
+  local beats=()
+  [ -f "$dir/drums.opus" ] && beats=(--beats-from "$dir/drums.opus")
+  "$DATA/venvs/TabTranscriber/bin/python" -I "$TAB/transcribe_v2.py" "$dir/guitar.opus" "${beats[@]}" \
+      -o "$TABS/$song" "$@"
+}
+
+case "${1:-status}" in
+  status)
+    in="$(cfg_input)"
+    n_in=$(find "$in" -type f \( -iname '*.mp3' -o -iname '*.flac' -o -iname '*.wav' -o -iname '*.m4a' -o -iname '*.ogg' -o -iname '*.opus' \) 2>/dev/null | wc -l)
+    n_stem=$(find "$STEMS" -mindepth 2 -maxdepth 2 -name guitar.opus 2>/dev/null | wc -l)
+    n_tab=$(find "$TABS" -mindepth 2 -maxdepth 2 -name '*.gp5' 2>/dev/null | wc -l)
+    n_ng=$(find "$DATA/no_guitar" -maxdepth 1 -name '*.opus' 2>/dev/null | wc -l)
+    echo "Songs folder (config.toml): $in"
+    echo "  audio files found : $n_in"
+    echo "  separated (stems) : $n_stem   -> $STEMS"
+    echo "  tab drafts (.gp5) : $n_tab   -> $TABS"
+    echo "  no-guitar mixes   : $n_ng   -> $DATA/no_guitar"
+    echo "  waiting for a tab : $((n_stem - n_tab))"
+    echo "Tabs are unchecked drafts: nobody has listened to them."
+    ;;
+  separate)
+    shift; exec "$SEP/run.sh" "$@" ;;
+  transcribe)
+    shift
+    [ $# -gt 0 ] || { echo "usage: ./tab transcribe <song>|--all [opts]" >&2; exit 2; }
+    if [ "$1" = "--all" ]; then
+      shift; ok=0; skip=0; fail=0
+      for d in "$STEMS"/*/; do
+        song="$(basename "$d")"
+        if compgen -G "$TABS/$song/*.gp5" >/dev/null; then skip=$((skip+1)); continue; fi
+        if transcribe_one "$song" "$@" >>"$DATA/logs/transcribe_all.log" 2>&1; then ok=$((ok+1)); else fail=$((fail+1)); echo "FAILED: $song"; fi
+      done
+      echo "done: $ok  skipped: $skip  failed: $fail  (log: $DATA/logs/transcribe_all.log)"
+    else
+      q="$1"; shift
+      if [ -d "$STEMS/$q" ]; then song="$q"; else
+        mapfile -t hits < <(ls "$STEMS" | grep -iF -- "$q")
+        [ ${#hits[@]} -eq 1 ] || { echo "'$q' matches ${#hits[@]} songs" >&2; printf '  %s\n' "${hits[@]:0:10}" >&2; exit 1; }
+        song="${hits[0]}"
+      fi
+      if compgen -G "$TABS/$song/*.gp5" >/dev/null; then
+        echo "already transcribed: $TABS/$song (not overwriting; move it away to redo)"; exit 0
+      fi
+      transcribe_one "$song" "$@"
+      echo "-> $TABS/$song  (unchecked draft)"
+    fi ;;
+  no-guitar)
+    shift; exec "$DATA/venvs/SongSeparator/bin/python" "$SEP/remove_guitar.py" "$@" ;;
+  *)
+    sed -n '2,11p' "${BASH_SOURCE[0]}"; exit 2 ;;
+esac
