@@ -21,6 +21,9 @@ SongToTabData/          everything generated (inside this folder, git-ignored)
 ```
 Location is `SongToTabData` inside this folder (git-ignored); override with the `SONGTOTAB_DATA` environment variable.
 
+## Launcher
+`./run_linux.sh setup` builds both venvs once; `./run_linux.sh <command>` is the same as `./tab <command>` but checks the venvs first.
+
 ## Daily use
 ```bash
 ./tab status                       # what is done, what is waiting
