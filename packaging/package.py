@@ -163,15 +163,21 @@ def compile_modules(code, source, candidate, work, python):
     (staged / '_build.py').write_text('''from pathlib import Path
 from setuptools import setup, Extension
 from Cython.Build import cythonize
+import sys
+sys.path.append(sys.argv.pop(1))
+from cython_fixups import hide_argument_errors
 modules = []
 for p in sorted(Path('.').rglob('*.py')):
     if p.name != '_build.py':
         modules.append(Extension('.'.join(p.with_suffix('').parts), [str(p)]))
-setup(ext_modules=cythonize(modules, compiler_directives={'language_level': 3, 'binding': True, 'annotation_typing': False}))
+modules = cythonize(modules, compiler_directives={'language_level': 3, 'binding': True, 'annotation_typing': False})
+if not sum(hide_argument_errors(c) for m in modules for c in m.sources):
+    raise SystemExit('No argument wrappers patched; update packaging/cython_fixups.py for this Cython version.')
+setup(ext_modules=modules)
 ''')
     lib = candidate / 'lib'
     lib.mkdir()
-    run([python, staged / '_build.py', 'build_ext', '--build-lib', lib,
+    run([python, staged / '_build.py', ROOT / 'packaging', 'build_ext', '--build-lib', lib,
          '--build-temp', work / 'objects', '--parallel', '2'], cwd=staged)
     if len(list(lib.rglob('*.so'))) != expected:
         raise RuntimeError('Some application modules were not compiled')

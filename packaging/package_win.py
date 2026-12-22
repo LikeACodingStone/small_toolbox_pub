@@ -30,6 +30,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cython_fixups import hide_argument_errors
 from package import BRANCHES, GENERIC, ROOT, SELF_CHECK, TOOLS, rewrite_paths, run, source_for, tool_id  # noqa: E402
 
 PY_VERSION = '3.12.10'  # the last 3.12 release with Windows binaries
@@ -125,6 +126,8 @@ names = sys.argv[1:]
 cythonize([Extension(n, [n.replace('.', '/') + '.py']) for n in names], nthreads=4,
           compiler_directives={'language_level': 3, 'binding': True, 'annotation_typing': False})
 ''', *modules], cwd=staged)
+    if not sum(hide_argument_errors(staged / (name.replace('.', '/') + '.c')) for name in modules):
+        raise RuntimeError('No argument wrappers patched; update packaging/cython_fixups.py.')
     jobs = []
     for name in modules:
         c_file = staged / (name.replace('.', '/') + '.c')
