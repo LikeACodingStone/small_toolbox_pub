@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Create and update worktrees for local branches and origin branches.
-# Example: Audio01_AudioFilterTools -> .worktrees/Audio01
+# Example: Audio01_AudioFilterTools -> .worktrees/Audio01_AudioFilterTools
 set -euo pipefail
 
 usage() {
@@ -8,10 +8,11 @@ usage() {
 Usage: ./add_worktrees.sh [--dry-run]
 
 Fetch origin, then add or update worktrees for all branches.
-Folder names use the branch name before the first underscore; slashes
-are replaced with hyphens. Skip main and master. Existing worktrees are
-updated in their current locations. Only clean worktrees are fast-forwarded
-to the matching origin branch. Local commits are never discarded.
+Folder names are exactly the branch names (a slash makes a subfolder).
+Skip main and master. Worktrees under .worktrees/ with another folder name
+are renamed, keeping local changes; virtualenv paths inside them are fixed.
+Worktrees elsewhere stay where they are. Only clean worktrees are
+fast-forwarded to the matching origin branch. Local commits are never discarded.
 
   --dry-run   Preview using cached remote refs, without fetching or changing files.
   -h, --help  Show this help.
@@ -35,6 +36,25 @@ fi
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(git -C "$script_dir" rev-parse --show-toplevel)"
 cd -- "$repo_root"
+# Physical path, as reported by git worktree list.
+worktree_root="$(pwd -P)/.worktrees"
+
+# Virtualenvs store their absolute location in pyvenv.cfg and bin/ scripts.
+# That path may go through a symlink, so read it from the activate script.
+repair_venvs() {
+    local cfg venv old old_re new_re file
+    while IFS= read -r -d '' cfg; do
+        venv="${cfg%/pyvenv.cfg}"
+        old="$(sed -n "s/^[[:space:]]*\(export \)\{0,1\}VIRTUAL_ENV=[\"']\{0,1\}\(\/[^\"']*\)[\"']\{0,1\}$/\2/p" \
+            "$venv/bin/activate" 2>/dev/null | tail -n 1)"
+        [[ -n $old && $old != "$venv" ]] || continue
+        old_re="$(printf '%s' "$old" | sed 's/[][\\.*^$|]/\\&/g')"
+        new_re="$(printf '%s' "$venv" | sed 's/[\\&|]/\\&/g')"
+        while IFS= read -r -d '' file; do
+            sed -i "s|$old_re|$new_re|g" "$file"
+        done < <(grep -rIlZF -- "$old" "$cfg" "$venv/bin" 2>/dev/null || true)
+    done < <(find "$1" -maxdepth 4 -name pyvenv.cfg -print0)
+}
 
 if [[ $dry_run == false ]]; then
     git fetch origin
@@ -42,7 +62,7 @@ else
     printf 'Dry run: using cached origin refs; a normal run fetches first.\n'
 fi
 
-declare -A checked_out=() destinations=()
+declare -A checked_out=()
 worktree_path=''
 while IFS= read -r -d '' line; do
     if [[ $line == 'worktree '* ]]; then
@@ -60,34 +80,26 @@ mapfile -t branches < <(
 )
 
 declare -a planned_branches=() planned_paths=()
+declare -A move_from=()
 errors=0
 for branch in "${branches[@]}"; do
     case "$branch" in main|master|HEAD) continue ;; esac
-    if [[ ${checked_out[$branch]+yes} ]]; then
-        planned_branches+=("$branch")
-        planned_paths+=("${checked_out[$branch]}")
-        continue
+    path=".worktrees/$branch"
+    current="${checked_out[$branch]-}"
+    if [[ -n $current ]]; then
+        # Rename only worktrees that this script manages.
+        if [[ $current != "$worktree_root/"* || $current == "$worktree_root/$branch" ]]; then
+            planned_branches+=("$branch")
+            planned_paths+=("$current")
+            continue
+        fi
+        move_from[$branch]="$current"
     fi
-    folder="${branch%%_*}"
-    folder="${folder//\//-}"
-    if [[ -z $folder || $folder == . || $folder == .. ]]; then
-        printf 'Invalid folder prefix for branch: %s\n' "$branch" >&2
-        errors=1
-        continue
-    fi
-    path=".worktrees/$folder"
     if [[ -e $path || -L $path ]]; then
         printf 'Cannot add %s: %s already exists.\n' "$branch" "$path" >&2
         errors=1
         continue
     fi
-    if [[ ${destinations[$path]+yes} ]]; then
-        printf 'Folder collision: %s and %s both use %s.\n' \
-            "${destinations[$path]}" "$branch" "$path" >&2
-        errors=1
-        continue
-    fi
-    destinations[$path]="$branch"
     planned_branches+=("$branch")
     planned_paths+=("$path")
 done
@@ -99,7 +111,9 @@ fi
 for i in "${!planned_branches[@]}"; do
     branch="${planned_branches[$i]}"
     path="${planned_paths[$i]}"
-    if [[ ${checked_out[$branch]+yes} ]]; then
+    if [[ ${move_from[$branch]+yes} ]]; then
+        command=(git worktree move "${move_from[$branch]}" "$path")
+    elif [[ ${checked_out[$branch]+yes} ]]; then
         command=()
     elif git show-ref --verify --quiet "refs/heads/$branch"; then
         command=(git worktree add "$path" "$branch")
@@ -110,8 +124,16 @@ for i in "${!planned_branches[@]}"; do
         printf '%q ' "${command[@]}"
         printf '\n'
         if [[ $dry_run == false ]]; then
-            mkdir -p -- .worktrees
-            "${command[@]}"
+            mkdir -p -- "$(dirname -- "$path")"
+            if ! "${command[@]}"; then
+                errors=1
+                continue
+            fi
+            if [[ ${move_from[$branch]+yes} ]]; then
+                repair_venvs "$worktree_root/$branch"
+            fi
+        elif [[ ${move_from[$branch]+yes} ]]; then
+            path="${move_from[$branch]}"
         fi
     fi
 
@@ -150,6 +172,6 @@ for i in "${!planned_branches[@]}"; do
     fi
 done
 if (( ${#planned_branches[@]} == 0 )); then
-    printf 'No new worktrees to add.\n'
+    printf 'No branches to check out.\n'
 fi
 exit "$errors"

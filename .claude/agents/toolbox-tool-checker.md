@@ -25,8 +25,7 @@ commit, or "fix" anything. Report what you find; the lead decides.
   `terminal.rc` and `config/<Feature>/config.ini` (`RuntimeConfig.env_folder`).
   English03 exposes `./run`.
 - Runtime env: `Envsetup/environments/<Tool>/.venv/bin/python`.
-- Source worktree: `.worktrees/<Prefix>/` (prefix = text before first `_`),
-  on branch `<Tool>`.
+- Source worktree: `.worktrees/<Tool>/`, on branch `<Tool>`.
 
 ## Safety rules — never break these
 
@@ -70,7 +69,7 @@ commit, or "fix" anything. Report what you find; the lead decides.
 7. **Logs** — scan the release for log files changed during your run
    (`logs/`, `Log/`, `app_ui_debug.log`) for new errors. Note any log files
    that are git-tracked and were modified (`git status --short tools/<Tool>`).
-8. **Source staleness** — in the worktree: `git -C .worktrees/<Prefix>
+8. **Source staleness** — in the worktree: `git -C .worktrees/<Tool>
    rev-parse HEAD`, `git status --porcelain`, and
    `git rev-list --count <manifest source_commit>..HEAD`. Release is STALE if
    HEAD ≠ `source_commit`; list the commit subjects not yet packaged

@@ -14,6 +14,9 @@ is not invoked. Each branch can still run independently with its original script
 ./package.sh all                 # rebuild using prepared environments
 ```
 
+Each worktree folder is named exactly like its branch; `./add_worktrees.sh`
+also renames older short-named folders under `.worktrees/`.
+
 The packager finds registered worktrees by their exact current branch names and
 checks that the source is on that branch. It prefers source files at the worktree
 root; the original project subfolder is supported for recovered sources. The
@@ -30,7 +33,7 @@ main/
   Envsetup/build/                     # ignored C/compiler intermediates
   tools/<project>/linux-x86_64/       # release: launchers, native modules, assets
   code/toolbox_linux/                 # UI discovery scripts
-  .worktrees/English01/...                 # independent source branch
+  .worktrees/English01_AudioInsertChTTS/   # independent source branch
 ```
 
 These are native **application-module releases**, using Cython and external
@@ -154,7 +157,7 @@ The source branches are `English01_AudioInsertChTTS`,
 project folder inside. Release directories, Envsetup environments and requirement files are named after the branches (e.g. `tools/Audio04_QMeiaPlayer`),
 so rebuild with `./package.sh all --setup` after upgrading from the old A001–A008 names.
 New manifests record the actual checked-out source branch. Legacy branch names
-and English01–Audio04 worktree folder names are no longer used for source discovery.
+and short worktree folder names (e.g. `.worktrees/Audio04`) are no longer used for source discovery.
 Currently English02, English03 and Audio04 have flat source layouts;
-the recovered English01 uses `English01/English01_AudioInsertChTTS/`.
+the recovered English01 uses `English01_AudioInsertChTTS/A001_EngAudioInsertChNTTS/`.
 Packaging uses the checked-out commits without fetching or updating them itself.

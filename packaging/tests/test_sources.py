@@ -29,7 +29,7 @@ class SourceTests(unittest.TestCase):
     def test_fallback_rejects_wrong_branch(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            source = root / 'English02'
+            source = root / 'English02_SubtitlesToMobi'
             source.mkdir()
             (source / 'app_ui.py').touch()
             with patch.object(package.subprocess, 'check_output', side_effect=['', 'main']):

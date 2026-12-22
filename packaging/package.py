@@ -91,14 +91,9 @@ def source_for(code, worktrees):
         if 'branch' in fields:
             registered[fields['branch']] = Path(fields['worktree'])
     branch = BRANCHES[code]
-    short = branch.split('_', 1)[0]
-    # An exact branch match takes precedence over folder naming conventions.
-    registered_source = registered.get('refs/heads/' + branch)
-    candidates = ([registered_source] if registered_source else
-                  [worktrees / short, worktrees / branch])
-    for base in candidates:
-        if not base.is_dir():
-            continue
+    # A registered checkout takes precedence over the fallback folder.
+    base = registered.get('refs/heads/' + branch) or worktrees / branch
+    if base.is_dir():
         actual_branch = subprocess.check_output(
             ['git', '-C', str(base), 'branch', '--show-current'], text=True).strip()
         if actual_branch != branch:
@@ -108,7 +103,7 @@ def source_for(code, worktrees):
             marker = source_marker(code)
             if (source / marker).is_file():
                 return source.resolve()
-    raise RuntimeError(f'{short}: source worktree not found. Create a worktree for branch {branch}.')
+    raise RuntimeError(f'{code}: source worktree not found. Create a worktree for branch {branch}.')
 
 
 def rewrite_paths(text, relative):
