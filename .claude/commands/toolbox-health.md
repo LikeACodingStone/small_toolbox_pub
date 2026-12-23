@@ -107,15 +107,6 @@ command. If the user wants fixes, propose them after the report.
 ## Known Issues (update this list after each run)
 
 Last verified 2026-12-08:
-- **Audio04_QMeiaPlayer ignores SIGTERM** — installs a Python SIGTERM/SIGINT
-  handler that never runs while Qt's C++ event loop blocks, so the toolbox
-  Stop button (`QProcess.terminate()`) does not stop it. Fix in source (Qt
-  timer to wake the interpreter, or `app.quit()` from the handler) and/or in
-  `code/toolbox.py` (`kill()` if not finished a few seconds after terminate).
-- **Audio04 release is stale** — worktree at `b6fec23`, release built from
-  `057eead` (2 unpackaged commits: classify folder/recent folders/lyrics/move
-  undo). The worktree is also dirty: `Icons/CLASSIFY.png`, `CLASSIFY_SET.png`,
-  `DEL.png` … show as deleted — resolve before rebuilding.
 - **`podcast --help` prints literal `\n`** (English01, Japanese01) — the
   generated `podcast` script uses `'...\\n'` in single quotes; fix in the
   packager template `packaging/build_english01.py:323`, then rebuild.
