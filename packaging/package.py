@@ -23,7 +23,7 @@ TOOLS = {
     'English01_AudioInsertChTTS': ('English01_AudioInsertChTTS', (), ''),
     'English02_SubtitlesToMobi': ('English02_SubtitlesToMobi', ('app_ui', 'subtitle_to_ebook'), 'app_ui'),
     'English03_BookEngInsertCh': ('English03_BookEngInsertCh', ('main_batch', 'book_vocab_module'), 'main_batch'),
-    'Audio04_QMeiaPlayer': ('Audio04_QMeiaPlayer', ('player', 'library'), 'player'),
+    'Audio04_QMeiaPlayer': ('Audio04_QMeiaPlayer', ('player', 'library', 'lyrics'), 'player'),
     # A module entry is a top-level file (name) or a package folder (compiled recursively).
     'Audio01_AudioFilterTools': ('Audio01_AudioFilterTools', ('audio_filter_tools',), 'audio_filter_tools.app'),
     'Audio02_Mp3ToOpusFiles': ('Audio02_Mp3ToOpusFiles', ('app', 'main'), 'main'),
