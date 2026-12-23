@@ -3,6 +3,8 @@ import os
 import sys
 import time
 import shutil
+import signal
+import socket
 import tempfile
 from pathlib import Path
 
@@ -17,7 +19,7 @@ os.environ.setdefault('PYGAME_HIDE_SUPPORT_PROMPT', '1')
 import pygame
 from mutagen import File as AudioMetadata
 from html import escape
-from PyQt5.QtCore import Qt, QTimer, QSize, QRectF, QPoint
+from PyQt5.QtCore import Qt, QTimer, QSize, QRectF, QPoint, QSocketNotifier
 from PyQt5.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPen
 from PyQt5.QtWidgets import QApplication, QFileDialog, QLabel, QMenu, QPushButton, QTextEdit, QWidget
 
@@ -736,6 +738,30 @@ class Player(QWidget):
         event.accept()
 
 
+def quit_on_signals(app, player):
+    """Close normally on SIGTERM (the toolbox Stop button) or SIGINT.
+
+    SDL takes these over when the mixer starts, so call this after Player().
+    The signal is read through a socket: a Python handler alone never runs
+    while a compiled build waits inside Qt's event loop.
+    """
+    reader, writer = socket.socketpair()
+    reader.setblocking(False)
+    writer.setblocking(False)
+    signal.set_wakeup_fd(writer.fileno())
+    for number in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(number, lambda *_: None)
+    notifier = QSocketNotifier(reader.fileno(), QSocketNotifier.Read, app)
+
+    def stop():
+        notifier.setEnabled(False)
+        player.close()
+        app.quit()
+
+    notifier.activated.connect(stop)
+    return reader, writer  # must stay open while the application runs
+
+
 def main():
     # Scale by the exact factor (e.g. 1.25 on a 125 % Windows display). Qt 5 otherwise rounds the widget
     # scale to 1 while fonts still grow, which pushes text out of the fixed 29 px boxes.
@@ -747,6 +773,7 @@ def main():
     app.setFont(QFont(UI_FONT,9))
     player = Player()
     player.show()
+    sockets = quit_on_signals(app, player)
     return app.exec_()
 
 

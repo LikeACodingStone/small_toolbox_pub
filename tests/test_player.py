@@ -2,6 +2,9 @@
 import os
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 os.environ.setdefault('SDL_AUDIODRIVER','dummy')
+import signal
+import subprocess
+import sys
 import tempfile
 import unittest
 import wave
@@ -224,6 +227,39 @@ class PlayerTests(unittest.TestCase):
             self.assertGreaterEqual(font.letterSpacing(), 95.0)
             self.assertTrue(p.name_edit.text().endswith('…'))
             self.assertEqual(p.name_edit.toPlainText(), 'The Northbound - Midnight Drive on the Long Empty Highway (Live).mp3')
+
+# Runs main() and reports when the event loop is up.
+STOPPABLE = '''
+from PyQt5.QtCore import QTimer
+from PyQt5.QtWidgets import QApplication
+import player
+run = QApplication.exec_
+def ready():
+    QTimer.singleShot(0, lambda: print('ready', flush=True))
+    return run()
+QApplication.exec_ = lambda *_: ready()
+raise SystemExit(player.main())
+'''
+
+
+@unittest.skipIf(os.name == 'nt', 'Windows does not deliver these signals')
+class StopSignalTests(unittest.TestCase):
+    def test_terminate_and_interrupt_close_the_player(self):
+        for number in (signal.SIGTERM, signal.SIGINT):
+            with self.subTest(signal=number), tempfile.TemporaryDirectory() as folder:
+                process = subprocess.Popen(
+                    [sys.executable, '-c', STOPPABLE], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    text=True, cwd=Path(__file__).resolve().parents[1],
+                    env={**os.environ, 'HOME': folder, 'XDG_DATA_HOME': folder})
+                try:
+                    for line in process.stdout:
+                        if line.strip() == 'ready':
+                            break
+                    process.send_signal(number)
+                    self.assertEqual(process.wait(timeout=10), 0)
+                finally:
+                    process.kill()
+                    process.communicate()
 
 if __name__=='__main__':
     unittest.main()
