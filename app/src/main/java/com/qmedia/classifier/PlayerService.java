@@ -293,8 +293,13 @@ public final class PlayerService extends Service {
     private void deleteTrack(Track track)throws Exception{
         // Prune before moving: a cleanup failure never leaves an unrecorded new deletion.
         List<Store.Deleted> retained=store.trash(root);
-        for(int i=9;i<retained.size();i++){Store.Deleted old=retained.get(i);docs.delete(old.stored.uri());store.removeTrash(old.id);}
         Uri trash=docs.directory(docs.root(Uri.parse(root)),"tmp_trash");
+        for(int i=9;i<retained.size();i++){
+            Store.Deleted old=retained.get(i);
+            // Already removed outside the app: only the record is left to drop.
+            if(docs.child(trash,old.stored.name)!=null)docs.delete(old.stored.uri());
+            store.removeTrash(old.id);
+        }
         Uri moved=docs.move(track,trash);
         Track stored=new Track(moved.toString(),trash.toString(),docs.name(moved));
         try{store.addTrash(root,track,stored);}catch(Exception e){docs.move(stored,Uri.parse(track.parent));throw e;}
@@ -310,6 +315,9 @@ public final class PlayerService extends Service {
     public void restore(){run(()->{
         List<Store.Deleted> list=store.trash(root);if(list.isEmpty()){log="Nothing to restore";return;}
         Store.Deleted item=list.get(0);
+        if(docs.child(docs.directory(docs.root(Uri.parse(root)),"tmp_trash"),item.stored.name)==null){
+            store.removeTrash(item.id);log="Cannot restore, no longer in tmp_trash: "+item.original.name;return;
+        }
         Track restoreSource=new Track(item.stored.uri,item.stored.parent,item.original.name);
         Uri result=docs.move(restoreSource,Uri.parse(item.original.parent));store.removeTrash(item.id);
         Track restored=new Track(result.toString(),item.original.parent,docs.name(result));
