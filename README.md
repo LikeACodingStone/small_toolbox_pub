@@ -3,9 +3,14 @@
 Android app that notifies you when you are near a manhole card pickup spot. The distance (300 m to 2 km, default 500 m) is set
 separately for exact and approximate locations.
 
+## Install
+
+Download `manhole-card-alert.apk` from this branch, open it on an Android 8+ phone and allow
+installing unknown apps. It is a debug-signed build with the spot data as of December 2026.
+
 ## Get the spot data (required before the first build)
 
-The data is not in this repository. Generate it, and repeat when new series come out.
+The data files are not in this repository (the APK above already includes them). Generate it, and repeat when new series come out.
 The address lookups take about 30 minutes the first time.
 
     mkdir -p data app/src/main/assets

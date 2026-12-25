@@ -6,3 +6,4 @@ local.properties
 # Pickup-spot data comes from GKP: generate it locally, do not publish it.
 data/
 app/src/main/assets/spots.json
+!/manhole-card-alert.apk
