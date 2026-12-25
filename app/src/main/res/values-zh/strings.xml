@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">井盖卡提醒</string>
+    <string name="start">开启提醒</string>
+    <string name="stop">关闭提醒</string>
+    <string name="radius_exact">提醒距离</string>
+    <string name="radius_approximate">位置为大概值时的提醒距离</string>
+    <string name="search">搜索城市、地点或地址</string>
+    <string name="hide_collected">隐藏已收集</string>
+    <string name="waiting">正在定位…</string>
+    <string name="need_location">请允许使用精确位置。</string>
+    <string name="need_notification">请允许发送通知。</string>
+    <string name="running">正在留意附近的领取点</string>
+    <string name="nearest">最近：%1$s（%2$s）</string>
+    <string name="near_title">%1$s 井盖卡：距离 %2$s</string>
+    <string name="approx">位置为大概值</string>
+    <string name="collected">已收集</string>
+    <string name="mark_collected">标记为已收集</string>
+    <string name="unmark_collected">取消标记</string>
+    <string name="open_map">地图</string>
+    <string name="open_stock">库存页面</string>
+    <string name="channel_alert">附近领取点</string>
+    <string name="channel_status">运行状态</string>
+    <string name="source">数据：GKP 井盖卡检索；坐标：日本国土地理院地址检索及 © OpenStreetMap 贡献者。出发前请确认时间和库存。</string>
+</resources>

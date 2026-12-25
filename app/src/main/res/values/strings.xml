@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">Manhole Card Alert</string>
+    <string name="start">Start alerts</string>
+    <string name="stop">Stop alerts</string>
+    <string name="radius_exact">Alert distance</string>
+    <string name="radius_approximate">Alert distance for approximate locations</string>
+    <string name="search">Search town, place or address</string>
+    <string name="hide_collected">Hide collected</string>
+    <string name="waiting">Waiting for your location…</string>
+    <string name="need_location">Allow precise location to get alerts.</string>
+    <string name="need_notification">Allow notifications to get alerts.</string>
+    <string name="running">Watching for pickup spots</string>
+    <string name="nearest">Nearest: %1$s (%2$s)</string>
+    <string name="near_title">%1$s card: %2$s away</string>
+    <string name="approx">approximate location</string>
+    <string name="collected">Collected</string>
+    <string name="mark_collected">Mark collected</string>
+    <string name="unmark_collected">Unmark</string>
+    <string name="open_map">Map</string>
+    <string name="open_stock">Stock page</string>
+    <string name="channel_alert">Nearby pickup spots</string>
+    <string name="channel_status">Alert status</string>
+    <string name="source">Data: GKP manhole card search. Coordinates: GSI Japan address search and © OpenStreetMap contributors. Check hours and stock before going.</string>
+</resources>
