@@ -1,0 +1,38 @@
+{
+  "tool": "Audio08_Gtp5Player",
+  "branch": "Audio08_Gtp5Player",
+  "launch_mode": "ui",
+  "source_commit": "c42d3c63d67bbef83f4192ef66f9104701993e5f",
+  "source_dirty": false,
+  "built_at": "2026-12-26T09:23:26.865180+00:00",
+  "platform": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43",
+  "architecture": "x86_64",
+  "runtime": "../../../Envsetup/environments/Audio08_Gtp5Player",
+  "python": "Python 3.14.4",
+  "runtime_packages": [
+    "Cython==3.3.2",
+    "packaging==26.4",
+    "PyQt5==5.15.11",
+    "PyQt5-Qt5==5.15.19",
+    "PyQt5_sip==12.20.2",
+    "PyQtWebEngine==5.15.7",
+    "PyQtWebEngine-Qt5==5.15.19",
+    "setuptools==84.2.1",
+    "wheel==0.48.0"
+  ],
+  "sha256": {
+    "run": "a0d480ce22158dd884f70fce66da25c6a790386e56ec685953545a2885fad26d",
+    "lib/gtp5_player.cpython-314-x86_64-linux-gnu.so": "58f6e2ac92dcf974994640b1aacbfc63bd6738e09f8428a0bd6041c4f75dc37f",
+    "web/score.html": "9f683d83369dffbcaf2b55fe7448b5b323f4db9758ce6ea92f499f8bafd0e78e",
+    "web/score.js": "185798b70ff3ef9a382b0fbc6588fc6c6e667bd3b1824fa2fe783276004a630e",
+    "web/vendor/alphaTab.min.js": "79011262ce4deb27dfc821c7fb6605a7e7ee49c6c6e01e2288e341e47f109c58",
+    "web/vendor/LICENSE": "de981130586154b6ce2cf91528b9291789192d62234d0d7e6e41d085b8e1d351",
+    "web/vendor/font/Bravura-OFL.txt": "c24929be7028026a65ee8894da1e3c36d2a4ccce0548d9ba8ba64509f46319ee",
+    "web/vendor/font/Bravura.otf": "883a86a8cfe77db6597b8ef56b9cf6efb079b0631a283a323945a41f976fb483",
+    "web/vendor/font/Bravura.woff": "22a46a8480b8eecaa43ece95ec63b45599c8ef6d1ab24f0621834a8be01d4dd9",
+    "web/vendor/font/Bravura.woff2": "181e0e7c4889f9ad57dde0a11988fa61b941617aa499ecdb9dfd4713896c2b19",
+    "web/vendor/soundfont/LICENSE": "57d801cd718614be838c71f35cf3dcbf5c011fa20130c194a447483dfa2771c5",
+    "web/vendor/soundfont/README.md": "ca9d6da8f8861658f8aff476ce138b236bd4fb44a1731523475eda64f5a760c7",
+    "web/vendor/soundfont/sonivox.sf2": "4978cf37e7164206f2d22dc4fdf4020ffe040787210bf781e31bdc79961f59ef"
+  }
+}

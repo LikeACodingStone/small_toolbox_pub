@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent
-TOOLS = ['English01_AudioInsertChTTS', 'English02_SubtitlesToMobi', 'English03_BookEngInsertCh', 'Audio04_QMeiaPlayer', 'Audio01_AudioFilterTools', 'Audio02_Mp3ToOpusFiles', 'Audio03_ClassifyMusic', 'Video01_3DVideoManager', 'Japanese01_AudioInsertChTTS']
+TOOLS = ['English01_AudioInsertChTTS', 'English02_SubtitlesToMobi', 'English03_BookEngInsertCh', 'Audio04_QMeiaPlayer', 'Audio01_AudioFilterTools', 'Audio02_Mp3ToOpusFiles', 'Audio03_ClassifyMusic', 'Video01_3DVideoManager', 'Japanese01_AudioInsertChTTS', 'Audio08_Gtp5Player']
 # These runtimes use explicit components/<name>/bin paths; other tools use PATH.
 PODCAST = ('English01_AudioInsertChTTS', 'Japanese01_AudioInsertChTTS')
 
@@ -39,7 +39,8 @@ def main():
         required = {'English01_AudioInsertChTTS': ['ffmpeg', 'ffprobe', 'ollama'], 'English02_SubtitlesToMobi': ['ebook-convert'],
                     'English03_BookEngInsertCh': ['ebook-convert', 'pdftoppm', 'pdftotext', 'tesseract', 'ollama'], 'Audio04_QMeiaPlayer': [], 'Audio01_AudioFilterTools': [], 'Audio02_Mp3ToOpusFiles': ['ffmpeg', 'ffprobe'],
                     'Audio03_ClassifyMusic': [], 'Video01_3DVideoManager': [],
-                    'Japanese01_AudioInsertChTTS': ['ffmpeg', 'ffprobe', 'ollama']}[code]
+                    'Japanese01_AudioInsertChTTS': ['ffmpeg', 'ffprobe', 'ollama'],
+                    'Audio08_Gtp5Player': []}[code]
         missing = []
         for name in required:
             installed = shutil.which(name)

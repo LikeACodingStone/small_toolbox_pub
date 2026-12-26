@@ -31,15 +31,19 @@ TOOLS = {
              'music_file_list_gui'),
     'Video01_3DVideoManager': ('Video01_3DVideoManager', ('av1_3d_video_tool',), 'av1_3d_video_tool'),
     'Japanese01_AudioInsertChTTS': ('Japanese01_AudioInsertChTTS', (), ''),
+    'Audio08_Gtp5Player': ('Audio08_Gtp5Player', ('gtp5_player',), 'gtp5_player'),
 }
 # Multi-feature shell projects, compiled by build_english01.py into a ./podcast release.
 PODCAST = ('English01_AudioInsertChTTS', 'Japanese01_AudioInsertChTTS')
 # Generic PyQt applications: rewrite __file__-relative paths to the release root.
-GENERIC = ('Audio01_AudioFilterTools', 'Audio02_Mp3ToOpusFiles', 'Audio03_ClassifyMusic', 'Video01_3DVideoManager')
+GENERIC = ('Audio01_AudioFilterTools', 'Audio02_Mp3ToOpusFiles', 'Audio03_ClassifyMusic', 'Video01_3DVideoManager',
+           'Audio08_Gtp5Player')
 SELF_CHECK = {'English02_SubtitlesToMobi': 'module.build_ui()', 'English03_BookEngInsertCh': 'module.load_config()',
               'Audio04_QMeiaPlayer': "assert (root / 'Icons/Play.png').is_file()"}
 for _code in GENERIC:
     SELF_CHECK[_code] = 'assert callable(module.main)'
+SELF_CHECK['Audio08_Gtp5Player'] = ("assert callable(module.main); "
+                                    "assert (root / 'web/vendor/soundfont/sonivox.sf2').is_file()")
 
 
 BRANCHES = {
@@ -52,6 +56,7 @@ BRANCHES = {
     'Audio03_ClassifyMusic': 'Audio03_ClassifyMusic',
     'Video01_3DVideoManager': 'Video01_3DVideoManager',
     'Japanese01_AudioInsertChTTS': 'Japanese01_AudioInsertChTTS',
+    'Audio08_Gtp5Player': 'Audio08_Gtp5Player',
 }
 # Folder names inside recovered sources, from before tools were named after their branches.
 LEGACY_FOLDERS = {'English01_AudioInsertChTTS': 'A001_EngAudioInsertChNTTS'}
@@ -183,6 +188,8 @@ setup(ext_modules=modules)
         raise RuntimeError('Some application modules were not compiled')
     if code == 'Audio04_QMeiaPlayer':
         shutil.copytree(source / 'Icons', candidate / 'Icons')
+    if code == 'Audio08_Gtp5Player':
+        shutil.copytree(source / 'web', candidate / 'web')
     if code == 'English03_BookEngInsertCh':
         cfg = configparser.ConfigParser(interpolation=None)
         cfg.read(source / 'config.ini')

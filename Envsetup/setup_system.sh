@@ -11,8 +11,11 @@ case "$tool" in
     Audio04) packages=(libxcb-xinerama0 libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 libasound2t64) ;;
     Audio01|Audio03|Video01) packages=(libxcb-xinerama0 libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1) ;;
     Audio02) packages=(ffmpeg libxcb-xinerama0 libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1) ;;
-    all) packages=(ffmpeg curl calibre python3-tk poppler-utils tesseract-ocr tesseract-ocr-eng zip unzip libxcb-xinerama0 libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 libasound2t64) ;;
-    *) echo 'Usage: bash Envsetup/setup_system.sh {English01|English02|English03|Japanese01|Audio01|Audio02|Audio03|Audio04|Video01|all}' >&2; exit 2 ;;
+    Audio08) packages=(libxcb-xinerama0 libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1
+                       libxcb-render-util0 libxcb-xkb1 libegl1 libgl1 libnss3 libasound2t64) ;;
+    all) packages=(ffmpeg curl calibre python3-tk poppler-utils tesseract-ocr tesseract-ocr-eng zip unzip libxcb-xinerama0 libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 libasound2t64
+                   libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xkb1 libnss3) ;;
+    *) echo 'Usage: bash Envsetup/setup_system.sh {English01|English02|English03|Japanese01|Audio01|Audio02|Audio03|Audio04|Audio08|Video01|all}' >&2; exit 2 ;;
 esac
 sudo apt-get update
 sudo apt-get install -y build-essential python3-dev python3-venv "${packages[@]}"

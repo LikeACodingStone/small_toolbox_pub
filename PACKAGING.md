@@ -66,7 +66,7 @@ starts automatically. Type `./podcast insert-speech`, `./podcast subtitle-only`,
 `./run --input PATH`. The shell stays open after a command completes.
 English02 opens its browser UI; Audio04 opens the music player.
 
-Use `English01`, `English02`, `English03`, `Japanese01`, `Audio01`–`Audio04`, or `Video01` as the tool parameter
+Use `English01`, `English02`, `English03`, `Japanese01`, `Audio01`–`Audio04`, `Audio08`, or `Video01` as the tool parameter
 (`all` builds every one). Audio01–03 and Video01 are PyQt apps compiled by the generic adapter (IDs Audio01–Video01;
 recipes in `Envsetup/requirements/`). Document01/02 and Video02 are not packaged (no compilable Python app).
 Old English01–Audio04 and 001–004 parameters are not accepted.
@@ -109,6 +109,12 @@ may instead be distributed as release archives. Copy the release plus main's
 Envsetup recipes to another compatible Linux host, rerun environment deployment,
 and keep the same directory layout. Android APKs are outside this workflow; Windows
 releases are cross-built separately (below).
+
+## Audio08 Guitar Pro player
+
+`./package.sh Audio08 --setup` builds the PyQt5 player from the `Audio08_Gtp5Player`
+branch. Its score view and sounds are the static files in the release's `web/`
+folder. It is Linux only: the Windows adapter does not cover Qt WebEngine.
 
 ## Windows releases
 

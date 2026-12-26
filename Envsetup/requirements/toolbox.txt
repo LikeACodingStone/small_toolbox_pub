@@ -1,1 +1,2 @@
-PyQt5>=5.15,<6
+# 5.15.12 crashes at startup on Python 3.14
+PyQt5>=5.15,!=5.15.12,<6
