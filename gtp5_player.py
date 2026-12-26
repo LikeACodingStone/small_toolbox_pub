@@ -5,6 +5,7 @@ import base64
 import functools
 import json
 import os
+import signal
 import sys
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -84,6 +85,31 @@ QListWidget::item:selected { background: #2f7de1; color: white; }
 QScrollArea, QWidget#tracks { background: transparent; border: none; }
 QSplitter::handle { background: transparent; width: 8px; height: 8px; }
 QStatusBar { color: #b9c0d4; }
+
+/* File and folder windows, and message boxes: dark, so the light text stays readable. */
+QDialog { background: #282d3f; }
+QFileDialog QTreeView, QFileDialog QListView {
+    background: #151824; alternate-background-color: #1e2230; color: #ffffff;
+    border: 2px solid #454d68; border-radius: 6px; outline: none; }
+QFileDialog QTreeView::item, QFileDialog QListView::item { padding: 6px 4px; }
+QFileDialog QTreeView::item:hover, QFileDialog QListView::item:hover { background: #3a4159; }
+QFileDialog QTreeView::item:selected, QFileDialog QListView::item:selected {
+    background: #2f7de1; color: #ffffff; }
+QFileDialog QTreeView::item:disabled, QFileDialog QListView::item:disabled { color: #aab2c8; }
+QHeaderView { background: #3a4159; border: none; }
+QHeaderView::section { background: #3a4159; color: #8fd3ff; font-weight: bold;
+                       border: none; border-right: 1px solid #282d3f; padding: 6px 8px; }
+QToolButton { background: #3a4159; border: none; border-radius: 6px; padding: 6px; }
+QToolButton:hover { background: #4a5270; }
+QToolButton:disabled { background: #30364a; }
+QMenu { background: #282d3f; border: 1px solid #454d68; }
+QMenu::item { padding: 6px 20px; }
+QMenu::item:selected { background: #2f7de1; }
+QScrollBar:vertical { background: #1e2230; width: 14px; margin: 0; }
+QScrollBar:horizontal { background: #1e2230; height: 14px; margin: 0; }
+QScrollBar::handle { background: #5a6488; border-radius: 6px; min-height: 30px; min-width: 30px; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
+QScrollBar::add-page, QScrollBar::sub-page { background: none; }
 QToolTip { background: #fff3c4; color: #222; border: none; padding: 4px; }
 """
 
@@ -327,19 +353,30 @@ class Player(QMainWindow):
         self.stop_button.setEnabled(playable)
 
     # ---- songs ----------------------------------------------------------
+    def file_dialog(self, title: str, start: str) -> QFileDialog:
+        # Qt's own window, not the system one, so that STYLE applies to it.
+        dialog = QFileDialog(self, title, start)
+        dialog.setOption(QFileDialog.DontUseNativeDialog, True)
+        dialog.setViewMode(QFileDialog.Detail)
+        dialog.resize(960, 640)
+        return dialog
+
     def choose_file(self):
         start = str(self.song.parent) if self.song else self.settings.value("folder", str(Path.home()), str)
         patterns = " ".join("*" + e for e in EXTENSIONS)
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Open a Guitar Pro file", start, f"Guitar Pro ({patterns});;All files (*)")
-        if path:
-            self.open_song(Path(path))
+        dialog = self.file_dialog("Open a Guitar Pro file", start)
+        dialog.setFileMode(QFileDialog.ExistingFile)
+        dialog.setNameFilters([f"Guitar Pro ({patterns})", "All files (*)"])
+        if dialog.exec_():
+            self.open_song(Path(dialog.selectedFiles()[0]))
 
     def choose_folder(self):
-        start = self.settings.value("folder", str(Path.home()), str)
-        path = QFileDialog.getExistingDirectory(self, "Folder with your songs", start)
-        if path:
-            self.set_folder(Path(path))
+        dialog = self.file_dialog("Folder with your songs",
+                                  self.settings.value("folder", str(Path.home()), str))
+        # Files are listed too (not selectable), to recognise the right folder.
+        dialog.setFileMode(QFileDialog.Directory)
+        if dialog.exec_():
+            self.set_folder(Path(dialog.selectedFiles()[0]))
 
     def set_folder(self, folder: Path):
         # Keep the choice even if the folder is missing, e.g. a drive not yet mounted.
@@ -493,6 +530,9 @@ def main(argv: list[str] | None = None) -> int:
     app.setStyle("Fusion")
     app.setStyleSheet(STYLE)
     window = Player(song)
+    # Ctrl+C in the terminal: close normally, so the settings are saved. The window's
+    # timer lets Python run this handler while Qt is waiting for events.
+    signal.signal(signal.SIGINT, lambda *_: (window.close(), app.quit()))
     window.show()
     return app.exec_()
 
