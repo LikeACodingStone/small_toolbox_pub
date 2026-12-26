@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import signal
 import sys
 from pathlib import Path
 
 try:
-    from PyQt5.QtCore import QProcess, Qt, QUrl, pyqtSignal
+    from PyQt5.QtCore import QProcess, Qt, QTimer, QUrl, pyqtSignal
     from PyQt5.QtGui import QBrush, QColor, QDesktopServices
     from PyQt5.QtWidgets import (
         QApplication,
@@ -372,11 +373,29 @@ class ToolboxWindow(QMainWindow):
         event.accept()
 
 
+def quit_on_ctrl_c(app: QApplication, window: ToolboxWindow) -> None:
+    """Make Ctrl+C in the terminal stop the running tools and close the toolbox."""
+
+    def stop(*_) -> None:
+        for process in window.processes.values():
+            if process.state() != QProcess.NotRunning:
+                process.kill()
+                process.waitForFinished(2000)
+        app.quit()
+
+    signal.signal(signal.SIGINT, stop)
+    # Python only runs signal handlers between Python instructions, so wake it regularly.
+    wake = QTimer(app)
+    wake.timeout.connect(lambda: None)
+    wake.start(200)
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("Small Toolbox")
     app.setStyle("Fusion")
     window = ToolboxWindow()
+    quit_on_ctrl_c(app, window)
     window.show()
     return app.exec_()
 
