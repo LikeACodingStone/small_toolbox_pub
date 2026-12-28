@@ -1,58 +1,32 @@
 # Small Toolbox
 
-`toolbox.py` is a PyQt5 launcher that discovers tools from the folder matching
-the current operating system:
-
-- Linux/macOS: `toolbox_linux/*.sh`
-- Windows: `toolbox_win/*.bat`
-
-The displayed tool name is generated directly from the script filename stem.
-For example, `toolbox_linux/English01_AudioInsertChTTS.sh` appears as
-`English01_AudioInsertChTTS`. No registration file is required.
-
-## Setup
-
-From the repository root, run the setup script for your platform. It creates a
-virtual environment at `Envsetup/environments/toolbox/.venv` and installs every package in
-`Envsetup/requirements/toolbox.txt`.
-
-Linux/macOS:
+`toolbox.py` shows every tool as an icon, grouped by category. Run it from the repository root:
 
 ```bash
-./Envsetup/setup_env.sh
+./Envsetup/setup_env.sh      # once; Windows: Envsetup\setup_env.bat
+./run_toolbox_linux.sh       # Windows: run_toolbox_win.bat
 ```
 
-Windows:
+Click an icon for its description, Launch, Stop, Source and output; double-click to launch.
 
-```bat
-Envsetup\setup_env.bat
-```
+## What the icons mean
 
-## Linux
+| Icon | Meaning | Button |
+|---|---|---|
+| Colour | ready | Launch |
+| Colour, amber arrow | built, but its Python environment is missing | Set up (`Envsetup/setup_tools.py`) |
+| Dashed, blue arrow | the packager can build it | Install (worktree, then `./package.sh`) |
+| Dashed, `</>` | nothing to launch from here (Android, scripts, not packaged) | Source |
 
-Start the launcher after setup:
+Install and Set up are offered on Linux only.
 
-```bash
-./run_toolbox_linux.sh
-```
+## Adding a tool
 
-The launcher runs each selected `.sh` file with `bash`, using the script folder
-as its working directory. The scripts do not need the executable bit set.
+Create a branch named `CategoryNN_Name`. It appears by itself (the window rescans every 15 s;
+Refresh also fetches `origin`). A new category gets its own colour. To customise:
 
-## Windows
+- `icon.png` or `icon.svg` at the top of the branch: its picture. Otherwise initials are drawn.
+- an entry in `code/tool_catalog.json`: title, summary, feature list and a built-in glyph.
+  Otherwise the branch name and the first line of its `README.md` are used.
 
-Run `run_toolbox_win.bat` after setup. The launcher runs each
-selected `.bat` file through `cmd.exe`, using `toolbox_win` as its working
-directory.
-
-Use **Refresh** after adding or removing scripts. Each process has its own
-output log and can be stopped from the selected tool page.
-
-## Packaged tools
-
-See [PACKAGING.md](../PACKAGING.md) for `./package.sh English01`, `English02`, `English03`, `Japanese01`, or `Audio04`, or
-`./package.sh all --setup`. Tool launchers use releases under `tools/`, not source
-worktrees. Each project has one entry. English01/English03/Japanese01 open an interactive terminal in
-their release folder and wait for your commands; English02/Audio04 launch their UI.
-Close the external terminal to end the shell; toolbox Stop does not reliably
-control processes owned by a separate terminal emulator.
+To make it launchable add `toolbox_linux/<name>.sh` (and `toolbox_win/<name>.bat`).
