@@ -32,6 +32,15 @@ TOOLS = {
     'Video01_3DVideoManager': ('Video01_3DVideoManager', ('av1_3d_video_tool',), 'av1_3d_video_tool'),
     'Japanese01_AudioInsertChTTS': ('Japanese01_AudioInsertChTTS', (), ''),
     'Audio08_Gtp5Player': ('Audio08_Gtp5Player', ('gtp5_player',), 'gtp5_player'),
+    'System01_EcoPower': ('System01_EcoPower', ('ecopower', 'ecopower_gui'), 'ecopower_gui'),
+}
+# Published as plain scripts, per platform: {release folder: {source name: release name}}.
+# EcoPower re-runs its own .py file as root and copies it for boot restore, so it is not compiled.
+SCRIPTS = {
+    'System01_EcoPower': {
+        'linux': {'ecopower.py': 'ecopower.py', 'ecopower_gui.py': 'ecopower_gui.py', 'run_linux.sh': 'run'},
+        'windows': {'ecopower.py': 'ecopower.py', 'ecopower_gui.py': 'ecopower_gui.py', 'run_win.bat': 'run.bat'},
+    },
 }
 # Multi-feature shell projects, compiled by build_english01.py into a ./podcast release.
 PODCAST = ('English01_AudioInsertChTTS', 'Japanese01_AudioInsertChTTS')
@@ -57,6 +66,7 @@ BRANCHES = {
     'Video01_3DVideoManager': 'Video01_3DVideoManager',
     'Japanese01_AudioInsertChTTS': 'Japanese01_AudioInsertChTTS',
     'Audio08_Gtp5Player': 'Audio08_Gtp5Player',
+    'System01_EcoPower': 'System01_EcoPower',
 }
 # Folder names inside recovered sources, from before tools were named after their branches.
 LEGACY_FOLDERS = {'English01_AudioInsertChTTS': 'A001_EngAudioInsertChNTTS'}
@@ -240,8 +250,39 @@ BOOTSTRAP
 '''
 
 
+def publish_scripts(code, source, args):
+    def git(*cmd):
+        return subprocess.check_output(['git', '-C', str(source), *cmd], text=True).strip()
+
+    for system, files in SCRIPTS[code].items():
+        arch = platform.machine() if system == 'linux' else 'x86_64'
+        target = args.output / TOOLS[code][0] / f'{system}-{arch}'
+        print(f'{BRANCHES[code]}: {source}\n  -> {target}', flush=True)
+        if args.dry_run:
+            continue
+        target.mkdir(parents=True, exist_ok=True)
+        for origin, name in files.items():
+            shutil.copy2(source / origin, target / name)
+            if name.endswith('.py'):
+                ast.parse((target / name).read_text(encoding='utf-8'))
+        if system == 'linux':
+            (target / 'run').chmod(0o755)
+            run([target / 'run', '--self-check'], cwd='/tmp', env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
+        manifest = {
+            'tool': code, 'branch': git('branch', '--show-current'), 'launch_mode': 'ui',
+            'source_commit': git('rev-parse', 'HEAD'), 'source_dirty': bool(git('status', '--porcelain')),
+            'built_at': datetime.now(timezone.utc).isoformat(),
+            'platform': system, 'architecture': arch, 'runtime': 'system Python 3 with PyQt5',
+            'sha256': {name: hashlib.sha256((target / name).read_bytes()).hexdigest() for name in files.values()},
+        }
+        (target / 'build-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+        print(f'[OK] Published {target}', flush=True)
+
+
 def package(code, args):
     source = source_for(code, args.worktrees)
+    if code in SCRIPTS:
+        return publish_scripts(code, source, args)
     name = TOOLS[code][0]
     target = args.output / name / ('linux-' + platform.machine())
     env = ROOT / 'Envsetup/environments' / code

@@ -1,0 +1,16 @@
+{
+  "tool": "System01_EcoPower",
+  "branch": "System01_EcoPower",
+  "launch_mode": "ui",
+  "source_commit": "de20138429d19ce6f0eef86f6bb2738d37d56687",
+  "source_dirty": false,
+  "built_at": "2026-12-28T11:46:09.566693+00:00",
+  "platform": "windows",
+  "architecture": "x86_64",
+  "runtime": "system Python 3 with PyQt5",
+  "sha256": {
+    "ecopower.py": "951749ec2771607e2da61ac99d1e9cee5e297f837ea180038e98a413de21fdce",
+    "ecopower_gui.py": "dee7efb458050c82152ffabb62078015b01d1933a0a13027602547fd1e05480f",
+    "run.bat": "9e5188263e7c1f30bcc26e78a194f4d86268449238682bf0ba94897b6c94515b"
+  }
+}

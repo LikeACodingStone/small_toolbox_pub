@@ -51,6 +51,13 @@ Transfer any desired configuration/data to the new release after rebuilding.
 Failed builds do not replace the currently published version. `all` attempts every
 tool and exits nonzero if any fails; it is not an all-or-nothing release transaction.
 
+## Script tools
+
+`System01_EcoPower` is published as plain scripts (linux and windows folders), not compiled:
+it re-runs its own `.py` file with administrator rights and copies it for restore at boot.
+It uses the system Python with PyQt5, needs no `--setup`, and its launcher installs
+`python3-pyqt5` through apt if missing. Build it with `./package.sh System01`.
+
 ## Launch
 
 ```bash
