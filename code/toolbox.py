@@ -9,7 +9,7 @@ from pathlib import Path
 
 try:
     from PyQt5.QtCore import QPointF, QProcess, QRectF, Qt, QTimer, QUrl, pyqtSignal
-    from PyQt5.QtGui import QColor, QDesktopServices, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+    from PyQt5.QtGui import QColor, QIcon, QDesktopServices, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
     from PyQt5.QtWidgets import (QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
                                  QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 except ImportError as exc:  # Keep the failure useful when PyQt5 is missing.
@@ -694,6 +694,8 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("Small Toolbox")
     app.setStyle("Fusion")
+    app.setDesktopFileName("small-toolbox")
+    app.setWindowIcon(QIcon(str(BASE_DIR / "icon.png")))
     window = ToolboxWindow()
     quit_on_ctrl_c(app, window)
     window.show()

@@ -9,6 +9,16 @@
 
 Click an icon for its description, Launch, Stop, Source and output; double-click to launch.
 
+## Install as an application
+
+```bash
+./install_desktop.sh                  # app menu, desktop icon, start at login
+./install_desktop.sh --no-autostart   # without starting at login
+./install_desktop.sh --remove
+```
+
+Windows: `install_desktop.bat` (`--remove` to undo). Run it again if the folder moves.
+
 ## What the icons mean
 
 | Icon | Meaning | Button |
