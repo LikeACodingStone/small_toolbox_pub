@@ -1,0 +1,31 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.qmedia.weblink'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.qmedia.weblink'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    lint {
+        // A sideloaded app, not a Play Store submission. The icon shapes are Google's.
+        disable 'ExpiredTargetSdkVersion', 'OldTargetApi', 'VectorPath'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
+
+android.applicationVariants.all { variant ->
+    variant.outputs.all {
+        outputFileName = "Weblink.apk"
+    }
+}

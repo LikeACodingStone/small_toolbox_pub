@@ -1,0 +1,13 @@
+<resources>
+    <color name="ground">#F2F6FA</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="ink">#14232E</color>
+    <color name="muted">#4A5D6B</color>
+    <color name="primary">#00698F</color>
+    <color name="outline">#6F8798</color>
+    <color name="divider">#E3EBF1</color>
+    <color name="disabled">#C3D0DA</color>
+    <color name="danger">#B3261E</color>
+    <color name="undo">#8AD4F2</color>
+    <color name="ripple">#3300698F</color>
+</resources>

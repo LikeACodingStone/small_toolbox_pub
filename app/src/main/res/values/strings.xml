@@ -1,0 +1,34 @@
+<resources>
+    <string name="app_name">Weblink</string>
+    <string name="empty">No links yet. Use the button at the top right to add one.</string>
+    <string name="edit_links">Edit links</string>
+    <string name="config_help">Tap a link to change it. Use the arrows to set the order.</string>
+    <string name="add_link">Add link</string>
+    <string name="edit_link">Edit link</string>
+    <string name="save_link">Save link</string>
+    <string name="delete_link">Delete link</string>
+    <string name="deleted">%1$s deleted</string>
+    <string name="undo">Undo</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="move_up">Move %1$s up</string>
+    <string name="move_down">Move %1$s down</string>
+    <string name="web_address">Web address</string>
+    <string name="web_address_example">example.com</string>
+    <string name="https_added">https:// is added for you.</string>
+    <string name="bad_address">Enter a web address, such as example.com.</string>
+    <string name="name">Name</string>
+    <string name="name_hint">Taken from the address</string>
+    <string name="icon">Icon</string>
+    <string name="change">Change</string>
+    <string name="first_letter">First letter</string>
+    <string name="use_first_letter">Use the first letter instead</string>
+    <string name="colour">Colour</string>
+    <string name="choose_icon">Choose an icon</string>
+    <string name="search_icons">Search icons</string>
+    <string name="no_icon">No icon matches that word.</string>
+    <string name="no_browser">No app on this phone can open that link.</string>
+    <string name="link_gone">That link was deleted.</string>
+    <string name="widget_description">Your links, one tap away</string>
+    <string name="widget_empty">No links yet. Tap to add one.</string>
+</resources>

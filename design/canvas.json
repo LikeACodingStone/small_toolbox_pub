@@ -1,0 +1,54 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-30T10:06:50Z"
+ },
+ "title": "Weblink Android design preview",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "1. Home: tap to open",
+   "is_interactive": true
+  },
+  "Config.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "2. Config: edit links",
+   "is_interactive": true
+  },
+  "Editor.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "3. Add or edit a link",
+   "is_interactive": true
+  },
+  "Picker.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 2004,
+   "title": "4. Choose an icon (all 100; scrolls on the phone)",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Config.dc.html",
+  "Editor.dc.html",
+  "Picker.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}
