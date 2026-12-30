@@ -1,1 +1,1 @@
-PyQt5>=5.15,<6
+PyQt5==5.15.11  # 5.15.12 and 5.15.13 crash on Python 3.14

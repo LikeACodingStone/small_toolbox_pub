@@ -1,4 +1,4 @@
-PyQt5>=5.15,<6
+PyQt5==5.15.11  # 5.15.12 and 5.15.13 crash on Python 3.14
 mutagen>=1.46
 requests>=2.28
 Pillow>=9.0
