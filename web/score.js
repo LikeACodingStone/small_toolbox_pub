@@ -13,6 +13,7 @@
     },
   });
 
+  let opened = false;  // false before the first song and after close()
   let ready = false, playing = false, time = 0, end = 0, error = '';
   api.playerReady.on(() => { ready = true; });
   api.playerStateChanged.on(e => { playing = e.state === 1; });
@@ -33,6 +34,8 @@
         return { ok: false, error: e.message };
       }
       error = '';
+      opened = true;
+      viewport.style.visibility = '';
       const score = api.score;
       return {
         ok: true,
@@ -44,8 +47,18 @@
         })),
       };
     },
-    state: () => ({ ready, playing, time, end, error }),
-    playPause() { if (ready && api.score) api.playPause(); },
+    close() {
+      api.stop();
+      opened = false;
+      time = end = 0;
+      error = '';
+      viewport.style.visibility = 'hidden';
+      viewport.scrollTop = 0;
+    },
+    state: () => ({
+      ready, playing, error, time: opened ? time : 0, end: opened ? end : 0,
+    }),
+    playPause() { if (ready && opened) api.playPause(); },
     stop() { api.stop(); },
     speed(value) { api.playbackSpeed = value; },
     loop(on) { api.isLooping = on; },

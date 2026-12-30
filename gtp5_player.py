@@ -16,7 +16,7 @@ from PyQt5.QtGui import QKeySequence
 from PyQt5.QtWebEngineWidgets import QWebEngineSettings, QWebEngineView
 from PyQt5.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
-    QListWidget, QListWidgetItem, QMainWindow, QPushButton, QScrollArea, QShortcut, QSlider,
+    QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QScrollArea, QShortcut, QSlider,
     QSplitter, QVBoxLayout, QWidget,
 )
 
@@ -42,6 +42,9 @@ QPushButton#openFile { background: #2f7de1; color: white; }
 QPushButton#openFile:hover { background: #4a92ee; }
 QPushButton#openFolder { background: #0f9d94; color: white; }
 QPushButton#openFolder:hover { background: #17b5ab; }
+QPushButton#delete { background: #a8324a; color: white; }
+QPushButton#delete:hover { background: #c43f5a; }
+QPushButton#delete:disabled { background: #343a4d; color: #737b92; }
 QPushButton#play { background: #2fa860; color: white; font-size: 19px; }
 QPushButton#play:hover { background: #3cc273; }
 QPushButton#play[playing="true"] { background: #e08a1e; }
@@ -193,6 +196,10 @@ class Player(QMainWindow):
         open_file.clicked.connect(self.choose_file)
         open_folder = named(QPushButton("📁 Open folder…"), "openFolder")
         open_folder.clicked.connect(self.choose_folder)
+        self.delete_button = named(QPushButton("❌ Delete…"), "delete")
+        self.delete_button.setToolTip("Delete the song selected in My songs")
+        self.delete_button.setEnabled(False)
+        self.delete_button.clicked.connect(self.delete_song)
         self.play_button = named(QPushButton("▶ Play"), "play")
         self.play_button.setToolTip("Space")
         self.play_button.setMinimumWidth(130)
@@ -236,7 +243,8 @@ class Player(QMainWindow):
         toolbar = named(QFrame(), "toolbar")
         bar = QVBoxLayout(toolbar)
         bar.addLayout(toolbar_row(
-            open_file, open_folder, None, self.play_button, self.stop_button, self.time_label, None,
+            open_file, open_folder, self.delete_button, None,
+            self.play_button, self.stop_button, self.time_label, None,
             named(QLabel("Speed"), "caption"), self.speed, self.speed_label))
         bar.addLayout(toolbar_row(
             self.loop, self.metronome, self.count_in, None,
@@ -268,6 +276,7 @@ class Player(QMainWindow):
         self.songs = QListWidget()
         self.songs.itemClicked.connect(lambda item: self.open_song(Path(item.data(Qt.UserRole))))
         self.songs.itemActivated.connect(lambda item: self.open_song(Path(item.data(Qt.UserRole))))
+        self.songs.itemSelectionChanged.connect(self._selection_changed)
         library = QWidget()
         library_layout = QVBoxLayout(library)
         library_layout.setContentsMargins(0, 0, 0, 0)
@@ -376,16 +385,22 @@ class Player(QMainWindow):
         # Files are listed too (not selectable), to recognise the right folder.
         dialog.setFileMode(QFileDialog.Directory)
         if dialog.exec_():
-            self.set_folder(Path(dialog.selectedFiles()[0]))
+            self.set_folder(Path(dialog.selectedFiles()[0]), restore=True)
 
-    def set_folder(self, folder: Path):
+    def set_folder(self, folder: Path, restore: bool = False):
+        """List the songs in folder. restore: also those removed from the list before."""
         # Keep the choice even if the folder is missing, e.g. a drive not yet mounted.
         self.settings.setValue("folder", str(folder))
         self.songs.clear()
         if not folder.is_dir():
             self.statusBar().showMessage(f"Folder not found: {folder}")
             return
+        if restore:
+            self._save_removed({path for path in self._removed() if folder not in Path(path).parents})
+        removed = self._removed()
         for path in find_songs(folder):
+            if str(path) in removed:
+                continue
             item = QListWidgetItem(str(path.relative_to(folder)))
             item.setData(Qt.UserRole, str(path))
             item.setToolTip(str(path))
@@ -398,6 +413,70 @@ class Player(QMainWindow):
         for row in range(self.songs.count()):
             item = self.songs.item(row)
             item.setHidden(text not in item.text().lower())
+        self._selection_changed()
+
+    def _selected_song(self) -> QListWidgetItem | None:
+        """The selected list entry, unless the search hides it."""
+        return next((item for item in self.songs.selectedItems() if not item.isHidden()), None)
+
+    def _selection_changed(self):
+        self.delete_button.setEnabled(self._selected_song() is not None)
+
+    def _removed(self) -> set[str]:
+        """Songs removed from the list only; their files are still on the disk."""
+        return set(json.loads(self.settings.value("removed", "[]", str)))
+
+    def _save_removed(self, paths: set[str]):
+        self.settings.setValue("removed", json.dumps(sorted(paths)))
+
+    def delete_song(self):
+        item = self._selected_song()
+        if not item:
+            return
+        path = Path(item.data(Qt.UserRole))
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle("Delete song")
+        box.setTextFormat(Qt.PlainText)
+        box.setText(f"Delete this song?\n\n{path}")
+        from_disk = QCheckBox("Delete the file from the hard disk (cannot be undone)")
+        from_disk.setChecked(True)
+        from_disk.setToolTip("Not ticked: only remove it from this list and keep the file")
+        box.setCheckBox(from_disk)
+        delete = box.addButton("Delete", QMessageBox.DestructiveRole)
+        box.setDefaultButton(box.addButton(QMessageBox.Cancel))
+        box.exec_()
+        if box.clickedButton() is not delete:
+            return
+
+        is_open = self.song is not None and path.resolve() == self.song
+        if from_disk.isChecked():
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as error:
+                self.statusBar().showMessage(f"Could not delete the file: {error}")
+                return
+            message = f"Deleted from the hard disk: {path}"
+        else:
+            self._save_removed(self._removed() | {str(path)})
+            message = f"Removed from the list, file kept: {path}"
+        self.songs.takeItem(self.songs.row(item))
+        if is_open:
+            self._close_song()
+        self._mark_song()  # do not leave the next song selected
+        self.statusBar().showMessage(message)
+
+    def _close_song(self):
+        self.call("close")
+        self.song = None
+        self.tempo = 0
+        self.settings.remove("song")
+        self.title_label.setText("No song open")
+        self.artist_label.clear()
+        self.setWindowTitle("GTP5 Player")
+        self._show_tracks([])
+        self._speed_changed(self.speed.value())
+        self._set_playable(False)
 
     def _mark_song(self):
         self.songs.clearSelection()
@@ -508,7 +587,7 @@ class Player(QMainWindow):
         paths = [Path(url.toLocalFile()) for url in event.mimeData().urls() if url.isLocalFile()]
         if paths:
             if paths[0].is_dir():
-                self.set_folder(paths[0])
+                self.set_folder(paths[0], restore=True)
             else:
                 self.open_song(paths[0])
 
