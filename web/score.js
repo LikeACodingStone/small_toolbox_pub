@@ -20,6 +20,48 @@
   api.playerPositionChanged.on(e => { time = e.currentTime; end = e.endTime; });
   api.error.on(e => { error = e.message; });
 
+  // Practice metronome and timer sound; independent of the song.
+  const audio = new AudioContext();
+  const output = audio.createGain();
+  output.connect(audio.destination);
+  // step 0-7: even = beats 1-4, odd = the "and" after them, at `offbeat` of the beat.
+  const clicks = { on: false, bpm: 120, offbeat: 0.5, step: 0, next: 0, played: [], bus: null };
+
+  function tone(frequency, level, start, length, bus) {
+    const source = audio.createOscillator(), envelope = audio.createGain();
+    source.frequency.value = frequency;
+    envelope.gain.setValueAtTime(level, start);
+    envelope.gain.exponentialRampToValueAtTime(0.001, start + length);
+    source.connect(envelope).connect(bus);
+    source.start(start);
+    source.stop(start + length);
+  }
+
+  function scheduleClicks() {
+    if (!clicks.on) return;
+    const now = audio.currentTime;
+    if (clicks.next < now) clicks.next = now + 0.05;
+    // Timers of a hidden page run about once a second, so plan further ahead then.
+    const until = now + (document.hidden ? 1.5 : 0.15);
+    while (clicks.next < until) {
+      const { step, next } = clicks, off = step % 2 === 1;
+      if (step === 0) tone(1700, 0.5, next, 0.06, clicks.bus);
+      else if (off) tone(800, 0.15, next, 0.04, clicks.bus);
+      else tone(1150, 0.4, next, 0.05, clicks.bus);
+      clicks.played.push({ step, time: next });
+      clicks.next += 60 / clicks.bpm * (off ? 1 - clicks.offbeat : clicks.offbeat);
+      clicks.step = (step + 1) % 8;
+    }
+  }
+  setInterval(scheduleClicks, 25);
+
+  function soundingStep() {
+    if (!clicks.on) return -1;
+    while (clicks.played.length > 1 && clicks.played[1].time <= audio.currentTime) clicks.played.shift();
+    const first = clicks.played[0];
+    return first && first.time <= audio.currentTime ? first.step : -1;
+  }
+
   const track = i => [api.score.tracks[i]];
 
   window.player = {
@@ -56,15 +98,29 @@
       viewport.scrollTop = 0;
     },
     state: () => ({
-      ready, playing, error, time: opened ? time : 0, end: opened ? end : 0,
+      ready, playing, error, step: soundingStep(), time: opened ? time : 0, end: opened ? end : 0,
     }),
     playPause() { if (ready && opened) api.playPause(); },
+    pause() { api.pause(); },
     stop() { api.stop(); },
+    clicksOn(on) {
+      if (clicks.bus) clicks.bus.disconnect();  // also silences clicks already planned
+      clicks.bus = audio.createGain();
+      clicks.bus.connect(output);
+      Object.assign(clicks, { on, step: 0, played: [], next: audio.currentTime + 0.05 });
+      audio.resume();
+      scheduleClicks();
+    },
+    clicksSet(bpm, offbeat) { Object.assign(clicks, { bpm, offbeat }); },
+    beep() {
+      audio.resume();
+      for (let i = 0; i < 3; i++) tone(880, 0.5, audio.currentTime + 0.05 + i * 0.3, 0.2, output);
+    },
     speed(value) { api.playbackSpeed = value; },
     loop(on) { api.isLooping = on; },
     metronome(on) { api.metronomeVolume = on ? 1 : 0; },
     countIn(on) { api.countInVolume = on ? 1 : 0; },
-    volume(value) { api.masterVolume = value; },
+    volume(value) { api.masterVolume = value; output.gain.value = value; },
     zoom(value) {
       api.settings.display.scale = value;
       api.updateSettings();

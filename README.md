@@ -19,9 +19,16 @@ From the toolbox: on `main`, `./package.sh Audio08 --setup`, then choose
   "Delete the file from the hard disk" is ticked by default and deletes the file for
   good; untick it to only remove the song from the list. Open the folder again to
   list removed songs again
+- Hide / Show: the track list
+- Timer: − and + set the minutes and start over, ▶ starts and pauses. It beeps at
+  zero; with Loop ticked it starts again
+- Metronome: tick Use, then Play, Stop, Space, Speed and Volume at the top work on
+  the metronome instead of the song. It cannot be ticked while a song plays.
+  Standard clicks halfway between beats, Blues is a shuffle. "Click with song" is
+  the separate metronome that follows the song
 - Track buttons: show the track; M mute, S solo, slider volume
 
-The song folder, last song, text encoding, removed songs, zoom and window size are saved in
+The song folder, last song, text encoding, removed songs, timer length, rhythm, zoom and window size are saved in
 `~/.config/small_toolbox/Audio08_Gtp5Player.ini`.
 
 ## Credits

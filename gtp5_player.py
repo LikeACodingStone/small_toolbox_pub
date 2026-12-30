@@ -4,15 +4,17 @@ from __future__ import annotations
 import base64
 import functools
 import json
+import math
 import os
 import signal
 import sys
 import threading
+import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from PyQt5.QtCore import QSettings, Qt, QTimer, QUrl
-from PyQt5.QtGui import QKeySequence
+from PyQt5.QtCore import QPointF, QRectF, QSettings, Qt, QTimer, QUrl
+from PyQt5.QtGui import QColor, QKeySequence, QPainter
 from PyQt5.QtWebEngineWidgets import QWebEngineSettings, QWebEngineView
 from PyQt5.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
@@ -27,6 +29,10 @@ ENCODINGS = [
     ("UTF-8", "utf-8"), ("Chinese (GBK)", "gb18030"), ("Chinese (Big5)", "big5"),
     ("Japanese", "shift_jis"), ("Cyrillic", "windows-1251"), ("Western", "windows-1252"),
 ]
+
+# Metronome rhythms: where in the beat the small click between two beats falls.
+RHYTHMS = {"Standard": 1 / 2, "Blues": 2 / 3}
+DEFAULT_BPM = 120  # metronome at 100% speed when no song is open
 
 # Colors: green = play, red = stop, blue = open, amber = time, purple = practice options.
 STYLE = """
@@ -57,6 +63,16 @@ QPushButton#mute, QPushButton#solo { padding: 7px 0; }
 QPushButton#mute:checked { background: #e08a1e; color: white; }
 QPushButton#solo:checked { background: #f2cf3d; color: #1e2230; }
 
+QFrame#card { background: #1e2230; border-radius: 10px; }
+QPushButton#small { padding: 6px 10px; }
+QPushButton#timerStart { background: #2fa860; color: white; padding: 7px 0; }
+QPushButton#timerStart:hover { background: #3cc273; }
+QPushButton#rhythm { padding: 7px 4px; }
+QPushButton#rhythm:checked { background: #6b4bb5; color: white; }
+QLabel#clock { color: #ffc857; font-size: 34px; font-weight: bold; }
+QLabel#bpm { color: #ffc857; font-size: 26px; font-weight: bold; }
+QLabel#hint { color: #b9c0d4; font-size: 13px; }
+
 QLabel#time { color: #ffc857; font-size: 24px; font-weight: bold; padding: 0 8px; }
 QLabel#caption { color: #8fd3ff; font-weight: bold; }
 QLabel#value { color: #ffc857; font-weight: bold; }
@@ -70,6 +86,9 @@ QCheckBox:checked { background: #6b4bb5; color: white; }
 QCheckBox::indicator { width: 18px; height: 18px; border: 2px solid #d3b8ff;
                        border-radius: 5px; }
 QCheckBox::indicator:checked { background: #f2cf3d; border-color: white; }
+
+QCheckBox:disabled { color: #737b92; }
+QCheckBox::indicator:disabled { border-color: #737b92; }
 
 QSlider { min-height: 24px; }
 QSlider::groove:horizontal { height: 6px; background: #454d68; border-radius: 3px; }
@@ -165,6 +184,49 @@ def slider(low: int, high: int, value: int, width: int = 110) -> QSlider:
     return widget
 
 
+class Beats(QWidget):
+    """The four beats of a bar and the small clicks between them, lit as they sound."""
+
+    def __init__(self):
+        super().__init__()
+        self.offbeat = 1 / 2
+        self.step = -1  # 0-7: beats are even, small clicks odd; -1 = silent
+        self.setFixedHeight(40)
+
+    def show_step(self, step: int):
+        if step != self.step:
+            self.step = step
+            self.update()
+
+    def set_offbeat(self, offbeat: float):
+        self.offbeat = offbeat
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        font = painter.font()
+        font.setPixelSize(14)
+        font.setBold(True)
+        painter.setFont(font)
+        width = self.width() / 4
+        for beat in range(4):
+            x, y = width * beat + 16, self.height() / 2
+            lit = self.step == beat * 2
+            color = "#ffc857" if lit else "#e08a1e" if beat == 0 else "#4fb3ff"
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(color))
+            radius = 14 if lit else 11
+            painter.drawEllipse(QPointF(x, y), radius, radius)
+            painter.setPen(QColor("#1e2230"))
+            painter.drawText(QRectF(x - 12, y - 12, 24, 24), Qt.AlignCenter, str(beat + 1))
+            lit = self.step == beat * 2 + 1
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor("#ffc857" if lit else "#737b92"))
+            radius = 7 if lit else 5
+            painter.drawEllipse(QPointF(x + width * self.offbeat, y), radius, radius)
+
+
 class Player(QMainWindow):
     def __init__(self, song: Path | None = None):
         super().__init__()
@@ -174,6 +236,11 @@ class Player(QMainWindow):
         self.tempo = 0
         self.page_ready = False
         self.sounds_ready = False
+        self.song_playing = False
+        self.clicking = False  # the practice metronome is running
+        self.timer_minutes = 5
+        self.timer_left = 300.0  # seconds, while the countdown is not running
+        self.timer_end: float | None = None  # time.monotonic() at zero, while it is
         last = self.settings.value("song", "", str)
         self.pending = song or (Path(last) if last and Path(last).is_file() else None)
 
@@ -203,16 +270,18 @@ class Player(QMainWindow):
         self.play_button = named(QPushButton("▶ Play"), "play")
         self.play_button.setToolTip("Space")
         self.play_button.setMinimumWidth(130)
-        self.play_button.clicked.connect(lambda: self.call("playPause"))
+        self.play_button.clicked.connect(self.play_pause)
         self.stop_button = named(QPushButton("■ Stop"), "stop")
-        self.stop_button.clicked.connect(lambda: self.call("stop"))
+        self.stop_button.clicked.connect(self.stop)
         self.time_label = named(QLabel("0:00 / 0:00"), "time")
         self.speed = slider(25, 200, 100, 200)
         self.speed.valueChanged.connect(self._speed_changed)
         self.speed_label = named(QLabel("100%"), "value")
         self.speed_label.setMinimumWidth(160)
         self.loop = QCheckBox("Loop")
-        self.metronome = QCheckBox("Metronome")
+        self.loop.setToolTip("Repeat the song or the selected section, and the timer")
+        self.metronome = QCheckBox("Click with song")
+        self.metronome.setToolTip("Metronome clicks while the song plays")
         self.count_in = QCheckBox("Count-in")
         for box, name in ((self.loop, "loop"), (self.metronome, "metronome"), (self.count_in, "countIn")):
             box.toggled.connect(functools.partial(self.call, name))
@@ -242,10 +311,11 @@ class Player(QMainWindow):
 
         toolbar = named(QFrame(), "toolbar")
         bar = QVBoxLayout(toolbar)
-        bar.addLayout(toolbar_row(
-            open_file, open_folder, self.delete_button, None,
-            self.play_button, self.stop_button, self.time_label, None,
-            named(QLabel("Speed"), "caption"), self.speed, self.speed_label))
+        top_row = toolbar_row(
+            open_file, open_folder, None, self.play_button, self.stop_button, self.time_label, None,
+            named(QLabel("Speed"), "caption"), self.speed, self.speed_label)
+        top_row.addWidget(self.delete_button)  # far right, away from the other buttons
+        bar.addLayout(top_row)
         bar.addLayout(toolbar_row(
             self.loop, self.metronome, self.count_in, None,
             named(QLabel("Volume"), "caption"), self.volume, None,
@@ -280,16 +350,26 @@ class Player(QMainWindow):
         library = QWidget()
         library_layout = QVBoxLayout(library)
         library_layout.setContentsMargins(0, 0, 0, 0)
+        library_layout.addWidget(self._timer_card())
+        library_layout.addWidget(self._metronome_card())
         library_layout.addWidget(named(QLabel("🎵 My songs"), "heading"))
         library_layout.addWidget(self.filter)
         library_layout.addWidget(self.songs, 1)
         lists = QSplitter(Qt.Vertical)
         lists.addWidget(track_area)
         lists.addWidget(library)
-        lists.setSizes([260, 400])
+        lists.setSizes([150, 520])
+        lists.setCollapsible(1, False)
+        self.track_area = track_area
+        self.tracks_button = named(QPushButton(), "small")
+        self.tracks_button.clicked.connect(lambda: self._show_track_list(self.track_area.isHidden()))
+        track_heading = QHBoxLayout()
+        track_heading.addWidget(named(QLabel("🎸 Tracks"), "heading"))
+        track_heading.addStretch()
+        track_heading.addWidget(self.tracks_button)
         side_layout.addWidget(self.title_label)
         side_layout.addWidget(self.artist_label)
-        side_layout.addWidget(named(QLabel("🎸 Tracks"), "heading"))
+        side_layout.addLayout(track_heading)
         side_layout.addWidget(lists, 1)
 
         self.view = QWebEngineView()
@@ -311,11 +391,59 @@ class Player(QMainWindow):
         layout.addWidget(splitter, 1)
         self.setCentralWidget(central)
         self.statusBar().showMessage("Loading…")
-        self._set_playable(False)
+        self._update_controls()
 
         space = QShortcut(QKeySequence(Qt.Key_Space), self)
         space.setAutoRepeat(False)
-        space.activated.connect(lambda: self.call("playPause"))
+        space.activated.connect(self.play_pause)
+
+    def _timer_card(self) -> QFrame:
+        card = named(QFrame(), "card")
+        row = QHBoxLayout(card)
+        row.setContentsMargins(10, 4, 10, 4)
+        less, more = named(QPushButton("−"), "small"), named(QPushButton("+"), "small")
+        less.setToolTip("One minute less, and start over")
+        more.setToolTip("One minute more, and start over")
+        less.clicked.connect(lambda: self._set_timer(self.timer_minutes - 1))
+        more.clicked.connect(lambda: self._set_timer(self.timer_minutes + 1))
+        self.clock = named(QLabel(), "clock")
+        self.timer_button = named(QPushButton("▶"), "timerStart")
+        self.timer_button.setFixedWidth(46)
+        self.timer_button.setToolTip("Start or pause the timer; Loop at the top repeats it")
+        self.timer_button.clicked.connect(self._toggle_timer)
+        row.addWidget(named(QLabel("⏱ Timer"), "heading"))
+        row.addStretch()
+        for widget in (less, self.clock, more, self.timer_button):
+            row.addWidget(widget)
+        return card
+
+    def _metronome_card(self) -> QFrame:
+        card = named(QFrame(), "card")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(10, 6, 10, 6)
+        layout.setSpacing(4)
+        self.use_metronome = QCheckBox("Use")
+        self.use_metronome.toggled.connect(self._use_metronome_toggled)
+        self.bpm_label = named(QLabel(), "bpm")
+        self.metronome_hint = named(QLabel(), "hint")
+        self.beats = Beats()
+        top, tempo, rhythms = QHBoxLayout(), QHBoxLayout(), QHBoxLayout()
+        top.addWidget(named(QLabel("🥁 Metronome"), "heading"))
+        top.addStretch()
+        top.addWidget(self.use_metronome)
+        tempo.addWidget(self.bpm_label)
+        tempo.addWidget(self.metronome_hint, 1)
+        self.rhythm_buttons = {}
+        for name in RHYTHMS:
+            button = named(QPushButton(name), "rhythm")
+            button.setCheckable(True)
+            button.clicked.connect(functools.partial(self._set_rhythm, name))
+            self.rhythm_buttons[name] = button
+            rhythms.addWidget(button)
+        for row in (top, tempo, rhythms):
+            layout.addLayout(row)
+        layout.addWidget(self.beats)
+        return card
 
     # ---- talking to the score view -------------------------------------
     def call(self, name, *args, then=None):
@@ -333,6 +461,8 @@ class Player(QMainWindow):
             return
         self.page_ready = True
         self.call("zoom", self.zoom.currentData())
+        self._send_clicks()
+        self._update_controls()
         for box, name in ((self.loop, "loop"), (self.metronome, "metronome"), (self.count_in, "countIn")):
             self.call(name, box.isChecked())
         self.statusBar().showMessage("Open a Guitar Pro file to start.")
@@ -340,6 +470,7 @@ class Player(QMainWindow):
             self.open_song(self.pending)
 
     def _poll(self):
+        self._update_timer()
         self.call("state", then=self._show_state)
 
     def _show_state(self, state):
@@ -347,19 +478,113 @@ class Player(QMainWindow):
             return
         if state["ready"] and not self.sounds_ready and self.song:
             self.sounds_ready = True
-            self._set_playable(True)
             self.statusBar().showMessage(str(self.song))
-        self.play_button.setText("❚❚ Pause" if state["playing"] else "▶ Play")
-        if self.play_button.property("playing") != state["playing"]:
-            self.play_button.setProperty("playing", state["playing"])
-            self.play_button.style().polish(self.play_button)  # apply the other color
+        self.song_playing = state["playing"]
+        self.beats.show_step(state["step"] if self.clicking else -1)
+        self._update_controls()
         self.time_label.setText(f"{format_time(state['time'])} / {format_time(state['end'])}")
         if state["error"]:
             self.statusBar().showMessage("Error: " + state["error"])
 
-    def _set_playable(self, playable):
+    def _update_controls(self):
+        """Play and Stop run the metronome while it is in use, otherwise the song."""
+        use = self.use_metronome.isChecked()
+        playable = self.page_ready if use else self.song is not None and self.sounds_ready
         self.play_button.setEnabled(playable)
         self.stop_button.setEnabled(playable)
+        playing = self.clicking if use else self.song_playing
+        self.play_button.setText("❚❚ Pause" if playing else "▶ Play")
+        if self.play_button.property("playing") != playing:
+            self.play_button.setProperty("playing", playing)
+            self.play_button.style().polish(self.play_button)  # apply the other color
+        self.use_metronome.setEnabled(use or not self.song_playing)
+        self.metronome_hint.setText("Play and Stop at the top run it" if use else
+                                    "Stop the song to use it" if self.song_playing else
+                                    "Tick Use, then press Play")
+
+    def play_pause(self):
+        if self.use_metronome.isChecked():
+            self._set_clicking(not self.clicking)
+        else:
+            self.call("playPause")
+
+    def stop(self):
+        if self.use_metronome.isChecked():
+            self._set_clicking(False)
+        else:
+            self.call("stop")
+
+    # ---- practice metronome -----------------------------------------------
+    def _use_metronome_toggled(self, use):
+        if use:
+            self.call("pause")  # in case the song was started a moment ago
+            self.song_playing = False
+        self._set_clicking(False)
+
+    def _set_clicking(self, on):
+        if on and not self.page_ready:
+            return
+        self.clicking = on
+        self.call("clicksOn", on)
+        self.beats.show_step(-1)
+        self.timer.setInterval(30 if on else 200)  # the beat lights need quick updates
+        self._update_controls()
+
+    def _set_rhythm(self, name):
+        for other, button in self.rhythm_buttons.items():
+            button.setChecked(other == name)
+        self.rhythm = name
+        self.settings.setValue("rhythm", name)
+        self.beats.set_offbeat(RHYTHMS[name])
+        self._send_clicks()
+
+    def _bpm(self) -> int:
+        return round((self.tempo or DEFAULT_BPM) * self.speed.value() / 100)
+
+    def _send_clicks(self):
+        self.bpm_label.setText(f"{self._bpm()} BPM")
+        self.call("clicksSet", self._bpm(), RHYTHMS[self.rhythm])
+
+    # ---- practice timer -----------------------------------------------------
+    def _set_timer(self, minutes):
+        """Set the length and start over; a running countdown keeps running."""
+        self.timer_minutes = min(max(minutes, 1), 99)
+        self.settings.setValue("timer", self.timer_minutes)
+        self.timer_left = self.timer_minutes * 60.0
+        if self.timer_end is not None:
+            self.timer_end = time.monotonic() + self.timer_left
+        self._show_timer()
+
+    def _toggle_timer(self):
+        if self.timer_end is None:
+            self.timer_end = time.monotonic() + self.timer_left
+        else:
+            self.timer_left = max(self.timer_end - time.monotonic(), 0.0)
+            self.timer_end = None
+        self._show_timer()
+
+    def _update_timer(self):
+        if self.timer_end is None:
+            return
+        now = time.monotonic()
+        if now >= self.timer_end:
+            self.call("beep")
+            length = self.timer_minutes * 60.0
+            if self.loop.isChecked():
+                self.timer_end = max(self.timer_end + length, now)
+                self.statusBar().showMessage("Timer: next round")
+            else:
+                self.timer_end = None
+                self.timer_left = length
+                self.statusBar().showMessage("Timer: time is up")
+        self._show_timer()
+
+    def _show_timer(self):
+        running = self.timer_end is not None
+        left = self.timer_end - time.monotonic() if running else self.timer_left
+        minutes, seconds = divmod(math.ceil(max(left, 0)), 60)
+        self.clock.setText(f"{minutes:02d}:{seconds:02d}")
+        self.timer_button.setText("❚❚" if running else "▶")
 
     # ---- songs ----------------------------------------------------------
     def file_dialog(self, title: str, start: str) -> QFileDialog:
@@ -477,7 +702,8 @@ class Player(QMainWindow):
         self.setWindowTitle("GTP5 Player")
         self._show_tracks([])
         self._speed_changed(self.speed.value())
-        self._set_playable(False)
+        self.song_playing = False
+        self._update_controls()
 
     def _mark_song(self):
         self.songs.clearSelection()
@@ -512,7 +738,7 @@ class Player(QMainWindow):
         self._show_tracks(result["tracks"])
         self._speed_changed(self.speed.value())
         self.sounds_ready = False
-        self._set_playable(False)
+        self._update_controls()
         self.statusBar().showMessage("Loading sounds…")
         self._mark_song()
 
@@ -549,6 +775,11 @@ class Player(QMainWindow):
             self.track_names.append(name)
             self.track_box.addWidget(row)
 
+    def _show_track_list(self, visible):
+        self.track_area.setVisible(visible)
+        self.tracks_button.setText("▾ Hide" if visible else "▸ Show")
+        self.settings.setValue("tracks", "shown" if visible else "hidden")
+
     def show_track(self, index):
         for i, button in enumerate(self.track_names):
             button.setChecked(i == index)
@@ -559,6 +790,7 @@ class Player(QMainWindow):
         self.call("speed", percent / 100)
         bpm = f" ({round(self.tempo * percent / 100)} BPM)" if self.tempo else ""
         self.speed_label.setText(f"{percent}%{bpm}")
+        self._send_clicks()
 
     def _encoding_changed(self):
         self.settings.setValue("encoding", self.encoding.currentData())
@@ -572,6 +804,11 @@ class Player(QMainWindow):
         self.encoding.blockSignals(False)
         index = self.zoom.findText(self.settings.value("zoom", "100%", str))
         self.zoom.setCurrentIndex(index if index >= 0 else 1)
+        rhythm = self.settings.value("rhythm", "Standard", str)
+        self._set_rhythm(rhythm if rhythm in RHYTHMS else "Standard")
+        minutes = self.settings.value("timer", "5", str)
+        self._set_timer(int(minutes) if minutes.isdecimal() else 5)
+        self._show_track_list(self.settings.value("tracks", "shown", str) != "hidden")
         geometry = self.settings.value("geometry")
         if geometry:
             self.restoreGeometry(geometry)
