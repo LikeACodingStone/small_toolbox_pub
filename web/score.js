@@ -27,8 +27,9 @@
   // step 0-7: even = beats 1-4, odd = the "and" after them, at `offbeat` of the beat.
   const clicks = { on: false, bpm: 120, offbeat: 0.5, step: 0, next: 0, played: [], bus: null };
 
-  function tone(frequency, level, start, length, bus) {
+  function tone(frequency, level, start, length, bus, wave = 'sine') {
     const source = audio.createOscillator(), envelope = audio.createGain();
+    source.type = wave;
     source.frequency.value = frequency;
     envelope.gain.setValueAtTime(level, start);
     envelope.gain.exponentialRampToValueAtTime(0.001, start + length);
@@ -45,9 +46,10 @@
     const until = now + (document.hidden ? 1.5 : 0.15);
     while (clicks.next < until) {
       const { step, next } = clicks, off = step % 2 === 1;
-      if (step === 0) tone(1700, 0.5, next, 0.06, clicks.bus);
-      else if (off) tone(800, 0.15, next, 0.04, clicks.bus);
-      else tone(1150, 0.4, next, 0.05, clicks.bus);
+      // Square waves: they cut through a guitar better than sines of the same level.
+      if (step === 0) tone(1700, 0.9, next, 0.08, clicks.bus, 'square');
+      else if (off) tone(800, 0.35, next, 0.06, clicks.bus, 'square');
+      else tone(1150, 0.7, next, 0.07, clicks.bus, 'square');
       clicks.played.push({ step, time: next });
       clicks.next += 60 / clicks.bpm * (off ? 1 - clicks.offbeat : clicks.offbeat);
       clicks.step = (step + 1) % 8;
