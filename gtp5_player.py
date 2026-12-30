@@ -403,6 +403,7 @@ class Player(QMainWindow):
                 continue
             item = QListWidgetItem(str(path.relative_to(folder)))
             item.setData(Qt.UserRole, str(path))
+            item.setData(Qt.UserRole + 1, str(path.resolve()))  # comparable with self.song
             item.setToolTip(str(path))
             self.songs.addItem(item)
         self._filter_songs()
@@ -481,7 +482,7 @@ class Player(QMainWindow):
     def _mark_song(self):
         self.songs.clearSelection()
         for row in range(self.songs.count()):
-            if self.song and self.songs.item(row).data(Qt.UserRole) == str(self.song):
+            if self.song and self.songs.item(row).data(Qt.UserRole + 1) == str(self.song):
                 self.songs.setCurrentRow(row)
 
     def open_song(self, path: Path):
