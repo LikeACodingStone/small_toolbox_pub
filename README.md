@@ -15,6 +15,10 @@ The links are stored only on the phone. The app has no internet permission and i
 
 Package `com.qmedia.weblink`, Android 8.0 or newer (minSdk 26, targetSdk 34). Native Java, no libraries beyond the Android platform.
 
+## Install
+
+Download [`Weblink.apk`](https://github.com/LikeACodingStone/small_toolbox_pub/raw/Weblink_Android/Weblink.apk) (version 1.0), open it on the phone and allow installing unknown apps. It is a debug-signed build.
+
 ## Build
 
 ```bash
